@@ -1,14 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Einsätze{% endblock %}
 {% block content %}
+{% from "_pdf_button.html" import pdf_button %}
 <h1>Einsätze <span class="count">{{ einsaetze|length }}</span></h1>
 
-{% if user.role.value == "admin" %}
-<div class="actions" style="margin-bottom:1rem;">
+<div class="actions no-print" style="margin-bottom:1rem;">
+  {% if user.role.value == "admin" %}
   <a href="/einsaetze/new" class="btn">+ Neuer Einsatz</a>
   <a href="/einsaetze/import" class="btn-secondary">CSV-Import</a>
+  {% endif %}
+  <a href="/einsaetze/export.csv" class="btn-secondary" download>Als CSV exportieren</a>
+  {{ pdf_button("Fire Elite Einsätze") }}
 </div>
-{% endif %}
 
 <div class="table-wrap">
 <table class="data-table clickable-rows">

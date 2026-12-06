@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Statistiken{% endblock %}
 {% block content %}
-<h1>Statistiken</h1>
-
+{% from "_pdf_button.html" import pdf_button %}
 {% set range_action = "/statistiken" %}
+<h1>Statistiken {{ pdf_button("Fire Elite Statistiken – " ~ range_label) }}</h1>
 {% include "_range_picker.html" %}
 
 {% if not stats.count %}

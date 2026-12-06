@@ -474,6 +474,7 @@ def dashboard(
             "from_date": from_date or "",
             "to_date": to_date or "",
             "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
         },
     )
 
@@ -508,6 +509,7 @@ def statistiken(
             "from_date": from_date or "",
             "to_date": to_date or "",
             "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
         },
     )
 
@@ -542,6 +544,25 @@ def einsaetze_list(request: Request, db: Session = Depends(get_db)):
     )
     return templates.TemplateResponse(
         "einsaetze_list.html", {"request": request, "user": user, "einsaetze": einsaetze}
+    )
+
+
+@app.get("/einsaetze/export.csv")
+def einsaetze_export_csv(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = (
+        db.query(models.Einsatz)
+        .options(joinedload(models.Einsatz.einsatzmittel))
+        .order_by(models.Einsatz.nummer)
+        .all()
+    )
+    filename = f"einsaetze-{datetime.now(crud.BERLIN):%Y-%m-%d}.csv"
+    return Response(
+        content=csv_import.export_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

@@ -287,6 +287,18 @@ def _months_ago(dt: datetime, n: int) -> datetime:
     return dt.replace(year=year, month=month, day=day)
 
 
+def range_label(preset: str, from_str: str = None, to_str: str = None) -> str:
+    """Lesbarer Zeitraum für Ausdruck/PDF, z.B. „Letzte 30 Tage“ oder „01.01.2026 bis 31.03.2026“."""
+    if preset == "custom" and from_str:
+        def de(value):
+            try:
+                return datetime.strptime(value, "%Y-%m-%d").strftime("%d.%m.%Y")
+            except (TypeError, ValueError):
+                return None
+        return f"{de(from_str)} bis {de(to_str) or 'heute'}"
+    return dict(RANGE_PRESETS).get(preset, "Alle Daten") if preset != "custom" else "Alle Daten"
+
+
 def resolve_range(preset: str, from_str: str = None, to_str: str = None):
     """Liefert (start, end) als tz-aware Grenzen (Europe/Berlin). end=None
     bedeutet 'bis jetzt/unbegrenzt'. (None, None) bedeutet 'alle Daten'."""
