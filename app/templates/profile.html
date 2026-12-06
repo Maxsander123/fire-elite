@@ -29,6 +29,7 @@
   </form>
 </section>
 
+{% if not user.elite %}
 <section id="benachrichtigungen" class="panel full-panel">
   <h2>Benachrichtigungen</h2>
   <p class="muted">Der Wochenreport kommt zusätzlich zur E-Mail an den Admin auch über die hier
@@ -68,6 +69,7 @@
     <button type="submit" class="btn-secondary">Wochenreport testweise an mich schicken</button>
   </form>
 </section>
+{% endif %}
 
 <section class="panel full-panel">
   <h2>Zwei-Faktor-Authentifizierung</h2>

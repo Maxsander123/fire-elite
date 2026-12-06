@@ -30,6 +30,8 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ELITE_ADMIN_USERNAME: ${ELITE_ADMIN_USERNAME:-elite}
+      ELITE_ADMIN_PASSWORD: ${ELITE_ADMIN_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_USER: ${SMTP_USER}
@@ -43,7 +45,7 @@ services:
     volumes:
       # DB-Dumps landen dauerhaft im Projektordner unter ./data/backups
       - ./data/backups:/data/backups
-      # Erinnerungsbilder zu den Einsätzen (data/pictures/Jahr/Monat/Tag/Nummer-Stichwort)
+      # Erinnerungsbilder zu den Einsätzen (data/pictures/mandant-<id>/Jahr/Monat/Tag/Nummer-Stichwort)
       - ./data/pictures:/data/pictures
     ports:
       - "8086:8000"

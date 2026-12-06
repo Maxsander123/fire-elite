@@ -520,3 +520,10 @@ p.small { font-size: 0.8rem; margin-top: 0.6rem; }
   .bilder-grid { grid-template-columns: repeat(3, 1fr); }
   .bild { break-inside: avoid; }
 }
+
+/* Elite-Verwaltung: Mandanten (Issue #27) */
+.tenant-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.tenant-head { display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 0.6rem; }
+.tenant-head h3 { margin: 0; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+.inline-form input { width: auto; min-width: 14rem; }

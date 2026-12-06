@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Einstellungen{% endblock %}
 {% block content %}
-<h1>Einstellungen</h1>
+<h1>Einstellungen{% if tenant %} <span class="count">{{ tenant.name }}</span>{% endif %}</h1>
 
 <div class="settings-nav">
   <a href="#zeitplan">Zeitplan</a>
   <a href="#email">E-Mail-Texte</a>
   <a href="#benutzer">Benutzerverwaltung</a>
-  <a href="#backups">Backups</a>
+  <a href="#sicherung">Datensicherung</a>
 </div>
 
 <!-- ============ ZEITPLAN ============ -->
@@ -24,12 +24,6 @@
     </label>
     <label>Wochenreport – Uhrzeit
       <input type="time" name="weekly_report_time" value="{{ settings.weekly_report_time }}" required>
-    </label>
-    <label>Backup (täglich)
-      <input type="time" name="backup_time" value="{{ settings.backup_time }}" required>
-    </label>
-    <label>Backups aufbewahren (Anzahl)
-      <input type="number" name="backup_retention" min="1" max="365" value="{{ settings.backup_retention }}" required>
     </label>
     <div class="full actions">
       <button type="submit" class="btn">Zeitplan speichern</button>
@@ -130,46 +124,17 @@
   </form>
 </section>
 
-<!-- ============ BACKUPS ============ -->
-<section id="backups" class="panel full-panel">
-  <h2>Backups</h2>
+<!-- ============ DATENSICHERUNG ============ -->
+<section id="sicherung" class="panel full-panel">
+  <h2>Datensicherung</h2>
   <p class="muted">
-    Automatisches Backup läuft täglich zur oben eingestellten Uhrzeit, es werden die letzten
-    {{ settings.backup_retention }} Backups aufbewahrt. Jedes Backup enthält die Datenbank und alle
-    Erinnerungsbilder. Die Dateien liegen dauerhaft im Projektordner unter <code>./data/backups</code>.
+    Der Server sichert alle Daten täglich. Für eine eigene Kopie kannst du hier deine
+    Einsätze als CSV und alle Erinnerungsbilder als Archiv herunterladen. Die CSV-Datei
+    lässt sich über den CSV-Import wieder einspielen.
   </p>
-
-  <form method="post" action="/settings/backups/run" style="margin-bottom:1.2rem;">
-    <button type="submit" class="btn">Jetzt sichern</button>
-  </form>
-
-  <div class="table-wrap">
-  <table class="data-table">
-    <thead><tr><th>Datei</th><th>Erstellt</th><th>Größe</th><th></th></tr></thead>
-    <tbody>
-    {% for b in backups %}
-      <tr>
-        <td>{{ b.filename }}</td>
-        <td>{{ b.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
-        <td>{{ b.size }}{% if not b.with_pictures %} <span class="muted">(ohne Bilder)</span>{% endif %}</td>
-        <td class="backup-actions">
-          <a href="/settings/backups/{{ b.filename }}/download" class="btn-secondary">Download</a>
-          <form method="post" action="/settings/backups/{{ b.filename }}/restore" style="display:inline"
-                onsubmit="return confirm('ACHTUNG: Dadurch werden ALLE aktuellen Daten{% if b.with_pictures %} und Bilder{% endif %} durch den Stand von {{ b.created_at.strftime('%d.%m.%Y %H:%M') }} ersetzt. Fortfahren?');">
-            <input type="hidden" name="confirm" value="JA">
-            <button type="submit" class="btn-secondary btn-danger">Wiederherstellen</button>
-          </form>
-          <form method="post" action="/settings/backups/{{ b.filename }}/delete" style="display:inline"
-                onsubmit="return confirm('Backup {{ b.filename }} löschen?');">
-            <button type="submit" class="btn-secondary">Löschen</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="4" class="muted">Noch keine Backups vorhanden.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="actions">
+    <a href="/einsaetze/export.csv" class="btn">Einsätze als CSV</a>
+    <a href="/settings/bilder.tar.gz" class="btn-secondary">Alle Bilder als tar.gz</a>
   </div>
 </section>
 {% endblock %}

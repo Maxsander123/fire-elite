@@ -8,7 +8,7 @@ import crud
 import emailer
 import models
 import notifier
-from database import SessionLocal
+import tenancy
 
 logger = logging.getLogger("scheduler")
 TZ = "Europe/Berlin"
@@ -22,14 +22,17 @@ def _parse_hhmm(value: str, default=(6, 0)):
         return default
 
 
-def run_weekly_report(only_user=None):
-    """Verschickt den wöchentlichen Einsatz-Report per Mail an den Administrator
-    und über die eingeschalteten Kanäle (Telegram, Signal) an die Benutzer.
+def run_weekly_report(tenant_id, only_user=None):
+    """Verschickt den wöchentlichen Einsatz-Report eines Mandanten per Mail an
+    dessen Report-Empfänger und über die eingeschalteten Kanäle (Telegram,
+    Signal) an dessen Benutzer.
 
     Mit only_user geht der Report nur an diesen Benutzer (Test aus dem Profil),
     Rückgabe ist dann die Ergebnisliste von notifier.send_to_user.
     """
-    db = SessionLocal()
+    if tenant_id is None:
+        return []
+    db = tenancy.tenant_session(tenant_id)
     try:
         settings = crud.get_settings(db)
         data = crud.weekly_report_data(db)
@@ -41,13 +44,13 @@ def run_weekly_report(only_user=None):
         if admin_email:
             emailer.send_mail(admin_email, settings.weekly_report_subject, weekly_report_mail_body(settings, data))
         else:
-            logger.warning("Kein admin_email in den Einstellungen gesetzt, überspringe Wochenreport per Mail")
+            logger.warning("Mandant %s: kein Report-Empfänger gesetzt, überspringe Wochenreport per Mail", tenant_id)
 
         notification = weekly_report_notification(data)
         for user in db.query(models.User).filter(models.User.notify_channels != "").all():
             notifier.send_to_user(user, notification)
     except Exception:
-        logger.exception("Fehler beim wöchentlichen Report")
+        logger.exception("Fehler beim wöchentlichen Report (Mandant %s)", tenant_id)
     finally:
         db.close()
 
@@ -85,7 +88,7 @@ def weekly_report_notification(data) -> notifier.Notification:
 
 
 def run_backup_job():
-    db = SessionLocal()
+    db = tenancy.tenant_session(None)  # globale Einstellungen
     try:
         settings = crud.get_settings(db)
         backup.run_backup(retention=settings.backup_retention)
@@ -96,22 +99,41 @@ def run_backup_job():
 
 
 def reschedule(scheduler: BackgroundScheduler):
-    """Liest die aktuellen Einstellungen und setzt alle Cron-Jobs entsprechend neu."""
-    db = SessionLocal()
+    """Liest die aktuellen Einstellungen und setzt alle Cron-Jobs entsprechend
+    neu: das globale Backup und je Mandant einen Wochenreport."""
+    db = tenancy.tenant_session(None)
     try:
-        settings = crud.get_settings(db)
+        global_settings = crud.get_settings(db)
+        backup_time = global_settings.backup_time
     finally:
         db.close()
 
-    h, m = _parse_hhmm(settings.weekly_report_time, (7, 0))
-    scheduler.add_job(
-        run_weekly_report,
-        CronTrigger(day_of_week=settings.weekly_report_day, hour=h, minute=m, timezone=TZ),
-        id="weekly_report",
-        replace_existing=True,
-    )
+    db = tenancy.system_session()
+    try:
+        tenant_settings = [
+            (s.tenant_id, s.weekly_report_day, s.weekly_report_time)
+            for s in db.query(models.Settings).filter(models.Settings.tenant_id.isnot(None)).all()
+        ]
+    finally:
+        db.close()
 
-    h, m = _parse_hhmm(settings.backup_time, (3, 0))
+    wanted = set()
+    for tenant_id, day, time in tenant_settings:
+        job_id = f"weekly_report_{tenant_id}"
+        wanted.add(job_id)
+        h, m = _parse_hhmm(time, (7, 0))
+        scheduler.add_job(
+            run_weekly_report,
+            CronTrigger(day_of_week=day, hour=h, minute=m, timezone=TZ),
+            args=[tenant_id],
+            id=job_id,
+            replace_existing=True,
+        )
+    for job in scheduler.get_jobs():
+        if job.id.startswith("weekly_report") and job.id not in wanted:
+            job.remove()
+
+    h, m = _parse_hhmm(backup_time, (3, 0))
     scheduler.add_job(
         run_backup_job,
         CronTrigger(hour=h, minute=m, timezone=TZ),
@@ -120,10 +142,7 @@ def reschedule(scheduler: BackgroundScheduler):
     )
 
     logger.info(
-        "Zeitplan aktualisiert: Wochenreport=%s %s Backup=%s",
-        settings.weekly_report_day,
-        settings.weekly_report_time,
-        settings.backup_time,
+        "Zeitplan aktualisiert: %d Wochenreport(s), Backup=%s", len(wanted), backup_time,
     )
 
 
