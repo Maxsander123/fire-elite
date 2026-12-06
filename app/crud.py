@@ -265,7 +265,7 @@ def normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt):
 
 def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eingesetzt,
                     alarmierung, bemerkungen, einsatzmittel_id, angeschnauft, agt,
-                    agt_dauer_min=None) -> "models.Einsatz":
+                    agt_dauer_min=None, adresse=None, lat=None, lon=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -287,6 +287,9 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
         angeschnauft=angeschnauft,
         agt=agt,
         agt_dauer_min=agt_dauer_min if angeschnauft else None,
+        adresse=adresse or None,
+        lat=lat,
+        lon=lon,
     )
     db.add(einsatz)
     db.commit()
@@ -297,7 +300,8 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
 
 def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, ende, ort, art,
                     funktion, eingesetzt, alarmierung, bemerkungen, einsatzmittel_id,
-                    angeschnauft, agt, agt_dauer_min=None) -> "models.Einsatz":
+                    angeschnauft, agt, agt_dauer_min=None, adresse=None, lat=None,
+                    lon=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -317,6 +321,9 @@ def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, end
     einsatz.angeschnauft = angeschnauft
     einsatz.agt = agt
     einsatz.agt_dauer_min = agt_dauer_min if angeschnauft else None
+    einsatz.adresse = adresse or None
+    einsatz.lat = lat
+    einsatz.lon = lon
     db.commit()
     db.refresh(einsatz)
     pictures.sync_folders(db)  # Nummer/Datum/Stichwort geändert: Bildordner umbenennen

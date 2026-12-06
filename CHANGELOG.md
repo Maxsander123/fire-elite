@@ -3,6 +3,16 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.17 (2026-12-06)
+- Einsatzdetail aufgeräumt: oben Einsatzdauer, Wochentag mit Datum, Uhrzeit der Alarmierung und Stichwort (Issue #35)
+- Neues Feld „Adresse“ am Einsatz. „Auf Karte suchen“ findet die Adresse über OpenStreetMap (Nominatim), danach lässt sich die Stecknadel auf die genaue Stelle ziehen oder per Klick setzen, die eingegebene Adresse bleibt dabei stehen
+- Hat ein Einsatz eine Position, zeigt das Detail eine OpenStreetMap-Karte, auch im PDF-Export. Ohne Adresse oder Stecknadel gibt es keine Karte
+- Die Adresssuche läuft nur auf Knopfdruck über den Server, höchstens einmal pro Sekunde und mit eigener Kennung, wie es die Nutzungsregeln von OpenStreetMap verlangen
+- CSV-Export und -Import enthalten jetzt auch Adresse und Position (Spalten adresse, lat, lon), ältere Dateien lassen sich weiter importieren
+- „Über Elite“ zeigt die Versionen von GitHub mit allen Commits und Links, nur die installierte und neuere Versionen sind aufgeklappt (Issue #36)
+- Update-Prüfung: installierte und neueste Version auf der Seite „Über Elite“, angemeldete Benutzer sehen oben einen Hinweis, wenn ein Update da ist, der Elite-Admin bekommt dazu den Update-Befehl
+- GitHub wird höchstens alle 6 Stunden abgefragt, ist es nicht erreichbar, zeigt die Seite den eingebauten Changelog
+
 ## 1.16 (2026-12-06)
 - Neuer Atemschutzpass unter „Atemschutz“, einer je Mandant (Issue #32)
 - Oben die Tauglichkeit als Ampel: Lehrgang, G26, Belastungsübung, UVV-Unterweisung sowie Realeinsatz oder Einsatzübung (ersatzweise eine zweite Belastungsübung). Rot heißt fehlt oder abgelaufen, gelb heißt läuft in den nächsten 3 Monaten ab

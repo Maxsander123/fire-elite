@@ -26,6 +26,7 @@ import models
 import notifier
 import pictures
 import tenancy
+import updates
 import scheduler
 from crud import BERLIN
 from database import Base, engine, get_db
@@ -136,6 +137,9 @@ CHANGELOG = load_changelog()
 APP_VERSION = CHANGELOG[0]["version"] if CHANGELOG else "unbekannt"
 templates.env.globals["APP_VERSION"] = APP_VERSION
 templates.env.globals["CHANGELOG"] = CHANGELOG
+# Update-Prüfung (#36): liest nur den Cache, lädt höchstens alle 6 h im Hintergrund nach
+templates.env.globals["format_duration"] = crud.format_duration
+templates.env.globals["update_status"] = lambda: updates.status(APP_VERSION)
 
 
 class EliteRedirect(Exception):
@@ -192,6 +196,17 @@ def _parse_minutes(value: str):
     return n if 0 < n < 24 * 60 else None
 
 
+def _parse_position(lat: str, lon: str) -> dict:
+    """Koordinaten aus dem Formular; ungültig oder unvollständig = keine Karte."""
+    try:
+        la, lo = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return {"lat": None, "lon": None}
+    if not (-90 <= la <= 90 and -180 <= lo <= 180):
+        return {"lat": None, "lon": None}
+    return {"lat": round(la, 6), "lon": round(lo, 6)}
+
+
 def _parse_local_dt(value: str) -> datetime:
     """Interpretiert ein <input type=datetime-local> als Europe/Berlin-Zeit,
     damit die TIMESTAMPTZ-Spalte den korrekten Offset speichert (wichtig an
@@ -214,6 +229,9 @@ def migrate_schema():
         ))
         conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS bilder_ordner VARCHAR(255)"))
         conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS agt_dauer_min INTEGER"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS adresse VARCHAR(255)"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(32)"))
         conn.execute(text(
@@ -312,6 +330,7 @@ def ensure_elite_admin(db: Session):
 def on_startup():
     bootstrap()
     app.state.scheduler = scheduler.start_scheduler()
+    updates.refresh_in_background(APP_VERSION)
 
 
 def bootstrap():
@@ -426,7 +445,34 @@ def logout(request: Request):
 def about_page(request: Request, db: Session = Depends(get_db)):
     # bewusst ohne Login-Zwang, erreichbar auch aus dem Footer der Login-Seite
     user = current_user(request, db)
-    return templates.TemplateResponse("about.html", {"request": request, "user": user})
+    st = updates.status(APP_VERSION)
+    installed = updates.version_tuple(APP_VERSION)
+    local = {e["version"]: e for e in CHANGELOG}
+    if st["data"] and st["data"]["versions"]:
+        versions = [dict(v) for v in st["data"]["versions"]]
+        for v in versions:
+            # eingebauter Changelog hat Vorrang (gleicher Text, aber auch offline da)
+            if v["version"] in local:
+                v["items"] = local[v["version"]]["items"]
+        known = {v["version"] for v in versions}
+        versions += [
+            {"version": e["version"], "date": e["date"], "items": e["items"], "commits": [], "url": None}
+            for e in CHANGELOG if e["version"] not in known
+        ]
+        versions.sort(key=lambda v: updates.version_tuple(v["version"]), reverse=True)
+    else:
+        versions = [
+            {"version": e["version"], "date": e["date"], "items": e["items"], "commits": [], "url": None}
+            for e in CHANGELOG
+        ]
+    for v in versions:
+        vt = updates.version_tuple(v["version"])
+        v["installed"] = vt == installed
+        v["newer"] = vt > installed
+    return templates.TemplateResponse(
+        "about.html",
+        {"request": request, "user": user, "versions": versions, "status": st},
+    )
 
 
 # -------------------------------------------------------------- Profil ----
@@ -818,6 +864,9 @@ def einsatz_new(
     angeschnauft: str = Form(None),
     agt: str = Form(""),
     agt_dauer_min: str = Form(""),
+    adresse: str = Form(""),
+    lat: str = Form(""),
+    lon: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -840,6 +889,8 @@ def einsatz_new(
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
         agt_dauer_min=_parse_minutes(agt_dauer_min),
+        adresse=adresse.strip(),
+        **_parse_position(lat, lon),
     )
     return RedirectResponse("/einsaetze?msg=einsatz_created", status_code=303)
 
@@ -960,6 +1011,9 @@ def einsatz_edit(
     angeschnauft: str = Form(None),
     agt: str = Form(""),
     agt_dauer_min: str = Form(""),
+    adresse: str = Form(""),
+    lat: str = Form(""),
+    lon: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -987,6 +1041,8 @@ def einsatz_edit(
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
         agt_dauer_min=_parse_minutes(agt_dauer_min),
+        adresse=adresse.strip(),
+        **_parse_position(lat, lon),
     )
     return RedirectResponse(f"/einsaetze/{einsatz.id}?msg=einsatz_updated", status_code=303)
 
@@ -1002,6 +1058,27 @@ def einsatz_delete(einsatz_id: int, request: Request, db: Session = Depends(get_
         raise HTTPException(404, "Nicht gefunden")
     crud.delete_einsatz(db, einsatz)
     return RedirectResponse("/einsaetze?msg=einsatz_deleted", status_code=303)
+
+
+# ------------------------------------------- Adresssuche für die Karte (#35)
+
+@app.get("/geocode")
+def geocode_search(request: Request, q: str = "", db: Session = Depends(get_db)):
+    """Sucht eine Adresse bei OSM Nominatim (nur auf Knopfdruck im Einsatzformular)."""
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401, "Nicht angemeldet")
+    require_admin(user)
+    import geocode
+    from fastapi.responses import JSONResponse
+
+    try:
+        result = geocode.search(q[:255], APP_VERSION)
+    except Exception as exc:
+        return JSONResponse({"error": f"Suche nicht möglich: {exc}"}, status_code=502)
+    if not result:
+        return JSONResponse({"error": "Adresse nicht gefunden. Setz die Stecknadel einfach von Hand."}, status_code=404)
+    return result
 
 
 # ------------------------------------------------ Atemschutzpass (#32) --

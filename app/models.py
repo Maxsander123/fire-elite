@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -123,6 +124,11 @@ class Einsatz(Base):
     ende = Column(DateTime(timezone=True), nullable=False)
 
     ort = Column(String(255), nullable=False)
+    # genaue Einsatzstelle für die Karte (#35): Adresse wie eingegeben, Position
+    # aus der Suche oder von Hand verschobenen Stecknadel
+    adresse = Column(String(255), nullable=True)
+    lat = Column(Float, nullable=True)
+    lon = Column(Float, nullable=True)
     art = Column(Enum(Art), nullable=False)
     funktion = Column(Enum(Funktion), nullable=False)
     eingesetzt = Column(Boolean, nullable=False, default=True)

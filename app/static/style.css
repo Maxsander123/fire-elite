@@ -543,3 +543,36 @@ p.small { font-size: 0.8rem; margin-top: 0.6rem; }
 .check-bad { border-color: var(--bad); background: var(--bad-bg); }
 .check-warn { border-color: #d4a017; background: rgba(212,160,23,0.12); }
 .small { font-size: 0.8rem; }
+
+/* About: Versionen und Update-Prüfung (Issue #36) */
+.update-bar { background: var(--accent); color: #fff; text-align: center; padding: 0.45rem 1rem; font-size: 0.9rem; }
+.update-bar a { color: #fff; text-decoration: underline; margin-left: 0.4rem; }
+.version-status { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; margin-bottom: 1rem; }
+.version-status .label { display: block; }
+.badge-update { background: var(--accent); color: #fff; border-radius: 4px; padding: 0.1rem 0.45rem; font-size: 0.75rem; font-weight: 600; }
+.update-howto { border: 1px solid var(--accent); border-radius: var(--radius); padding: 0.8rem 1rem; margin-bottom: 1rem; }
+.update-howto pre { margin: 0.4rem 0; }
+details.version { border-bottom: 1px solid var(--border); padding: 0.3rem 0; }
+details.version > summary { color: var(--text); font-size: 1rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+details.version ul { margin: 0.4rem 0 0.6rem; }
+details.commits > summary { font-size: 0.85rem; }
+.commit-list { list-style: none; padding-left: 0; font-size: 0.85rem; }
+.commit-list li { margin: 0.2rem 0; }
+
+/* Einsatzdetail: Kopfzeile und Karte (Issue #35) */
+.einsatz-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1.2rem; }
+.hero-item { background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.hero-value { font-size: 1.35rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.einsatz-map { height: 340px; border-radius: var(--radius); border: 1px solid var(--border); z-index: 0; }
+.map-panel { margin-bottom: 1.2rem; }
+.map-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 0.6rem; }
+.map-head .label { display: block; }
+.map-picker { margin-bottom: 1rem; }
+.map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.6rem; }
+.leaflet-container a { color: #0078a8; }
+@media print {
+  .einsatz-map { height: 260px; break-inside: avoid; }
+  .einsatz-hero { grid-template-columns: repeat(4, 1fr); }
+  .hero-value { font-size: 1.05rem; }
+  .leaflet-control-zoom { display: none; }
+}

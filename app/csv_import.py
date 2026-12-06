@@ -13,7 +13,9 @@ EXPECTED_HEADER = [
 ]
 # Seit 1.16 (Atemschutzpass, #32) zusätzlich die Zeit unter Atemschutz in
 # Minuten. Dateien ohne diese Spalte werden weiter angenommen.
-EXPORT_HEADER = EXPECTED_HEADER + ["agt_dauer_min"]
+EXPORT_HEADER_116 = EXPECTED_HEADER + ["agt_dauer_min"]
+# Seit 1.17 (Karte, #35) zusätzlich Adresse und Position der Einsatzstelle.
+EXPORT_HEADER = EXPORT_HEADER_116 + ["adresse", "lat", "lon"]
 
 
 class CsvImportError(ValueError):
@@ -82,7 +84,7 @@ def import_csv(db, raw_bytes: bytes) -> dict:
         raise CsvImportError("Datei konnte nicht als UTF-8 gelesen werden.")
 
     reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None or list(reader.fieldnames) not in (EXPECTED_HEADER, EXPORT_HEADER):
+    if reader.fieldnames is None or list(reader.fieldnames) not in (EXPECTED_HEADER, EXPORT_HEADER_116, EXPORT_HEADER):
         raise CsvImportError(
             "Spaltenüberschriften stimmen nicht mit dem erwarteten Schema überein. "
             f"Erwartet: {', '.join(EXPECTED_HEADER)}"
@@ -125,6 +127,13 @@ def import_csv(db, raw_bytes: bytes) -> dict:
             agt_dauer_min = None
             if (row.get("agt_dauer_min") or "").strip():
                 agt_dauer_min = _parse_int(row["agt_dauer_min"], "agt_dauer_min", i)
+            adresse = (row.get("adresse") or "").strip() or None
+            lat = lon = None
+            if (row.get("lat") or "").strip() and (row.get("lon") or "").strip():
+                try:
+                    lat, lon = float(row["lat"]), float(row["lon"])
+                except ValueError:
+                    raise CsvImportError(f'Zeile {i}: "lat"/"lon" sind keine gültigen Koordinaten.')
 
             einsatzmittel_name = (row["einsatzmittel"] or "").strip()
             if not eingesetzt:
@@ -153,6 +162,9 @@ def import_csv(db, raw_bytes: bytes) -> dict:
                     angeschnauft=angeschnauft,
                     agt=agt,
                     agt_dauer_min=agt_dauer_min if angeschnauft else None,
+                    adresse=adresse,
+                    lat=lat,
+                    lon=lon,
                 )
             )
             db.flush()
@@ -190,6 +202,9 @@ def export_csv(rows) -> str:
             b(r.angeschnauft),
             r.agt.value if r.agt else "",
             r.agt_dauer_min or "",
+            r.adresse or "",
+            "" if r.lat is None else r.lat,
+            "" if r.lon is None else r.lon,
         ])
     # BOM, damit Excel Umlaute richtig erkennt; der Import liest utf-8-sig
     return "\ufeff" + out.getvalue()
