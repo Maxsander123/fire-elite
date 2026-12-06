@@ -88,9 +88,11 @@ def weekly_report_notification(data) -> notifier.Notification:
 
 
 def run_atemschutz_reminders(tenant_ids=None):
-    """Täglich: Erinnerungen aus dem Atemschutzpass (Issue #32) an alle Benutzer
+    """Täglich: Erinnerungen aus dem Atemschutzpass (Issue #32) und zu Führerscheinen
+    aus der Personalakte (Issue #41) an alle Benutzer
     des Mandanten mit eingeschalteten Kanälen und per Mail an den Report-Empfänger."""
     import atemschutz
+    import personalakte
 
     if tenant_ids is None:
         db = tenancy.system_session()
@@ -101,16 +103,18 @@ def run_atemschutz_reminders(tenant_ids=None):
     for tenant_id in tenant_ids:
         db = tenancy.tenant_session(tenant_id)
         try:
-            due = atemschutz.due_reminders(db)
-            if not due:
+            lines = [atemschutz.reminder_text(c) for c in atemschutz.due_reminders(db)]
+            # Führerscheine aus der Personalakte (Issue #41)
+            lines += [personalakte.reminder_text(d) for d in personalakte.due_reminders(db)]
+            if not lines:
                 continue
-            text = "\n".join(atemschutz.reminder_text(c) for c in due)
+            text = "\n".join(lines)
             notification = notifier.Notification(kind="atemschutz", text=text)
             for user in db.query(models.User).filter(models.User.notify_channels != "").all():
                 notifier.send_to_user(user, notification)
             settings = crud.get_settings(db)
             if settings.admin_email:
-                emailer.send_mail(settings.admin_email, "Atemschutzpass: Fristen", text)
+                emailer.send_mail(settings.admin_email, "Atemschutz und Führerschein: Fristen", text)
         except Exception:
             logger.exception("Fehler bei den Atemschutz-Erinnerungen (Mandant %s)", tenant_id)
         finally:
