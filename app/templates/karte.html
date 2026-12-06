@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Karte{% endblock %}
+{% block content %}
+{% from "_pdf_button.html" import pdf_button %}
+{% set range_action = "/karte" %}
+<h1>Karte {{ pdf_button("Fire Elite Karte – " ~ range_label) }}</h1>
+{% include "_range_picker.html" %}
+
+<div class="panel karte-panel">
+  <div class="karte-legend" id="karte-legend">
+    {% for art, farbe in farben.items() %}
+    <label class="karte-art">
+      <input type="checkbox" value="{{ art }}" checked>
+      <span class="karte-dot" style="background: {{ farbe }}"></span>
+      {{ art }} <span class="muted">({{ counts.get(art, 0) }})</span>
+    </label>
+    {% endfor %}
+  </div>
+  <div id="karte" class="einsatz-map karte-map"></div>
+  <p class="muted karte-hint">
+    {{ anzahl }} {{ "Einsatz" if anzahl == 1 else "Einsätze" }} mit Position.
+    {% if ohne_position %}
+    {{ ohne_position }} {{ "Einsatz" if ohne_position == 1 else "Einsätze" }} im Zeitraum ohne Position. Sobald ein Einsatz eine Adresse oder Stecknadel hat, erscheint er hier.
+    {% endif %}
+  </p>
+</div>
+
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/leaflet.markercluster/MarkerCluster.css">
+<link rel="stylesheet" href="/static/vendor/leaflet.markercluster/MarkerCluster.Default.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/vendor/leaflet.markercluster/leaflet.markercluster.js"></script>
+<script src="/static/einsatz-map.js"></script>
+<script>
+(function () {
+  var view = einsatzMapOverview(document.getElementById("karte"), {{ points_json | safe }}, {{ colors_json | safe }});
+  var boxes = document.querySelectorAll("#karte-legend input");
+  function update() {
+    var arts = [];
+    boxes.forEach(function (b) { if (b.checked) arts.push(b.value); });
+    view.show(arts);
+  }
+  boxes.forEach(function (b) { b.addEventListener("change", update); });
+  update();
+})();
+</script>
+{% endblock %}

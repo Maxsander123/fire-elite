@@ -752,6 +752,72 @@ def statistiken(
     )
 
 
+KARTE_FARBEN = {
+    models.Art.brand.value: "#e03131",
+    models.Art.th.value: "#1c7ed6",
+    models.Art.dienstleistung.value: "#2f9e44",
+    models.Art.gefahrstoffe.value: "#f08c00",
+}
+
+
+@app.get("/karte", response_class=HTMLResponse)
+def karte(
+    request: Request,
+    preset: str = "all",
+    from_date: str = Query(None, alias="from"),
+    to_date: str = Query(None, alias="to"),
+    db: Session = Depends(get_db),
+):
+    """Karte aller Einsätze mit Position (Issue #40)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+
+    start, end = crud.resolve_range(preset, from_date, to_date)
+    q = db.query(models.Einsatz)
+    if start:
+        q = q.filter(models.Einsatz.start >= start)
+    if end:
+        q = q.filter(models.Einsatz.start < end)
+    points, ohne = [], 0
+    counts = {art: 0 for art in KARTE_FARBEN}
+    for e in q.order_by(models.Einsatz.start).all():
+        if e.lat is None or e.lon is None:
+            ohne += 1
+            continue
+        art = e.art.value if e.art else ""
+        counts[art] = counts.get(art, 0) + 1
+        points.append({
+            "id": e.id,
+            "nummer": e.nummer,
+            "datum": e.start.astimezone(crud.BERLIN).strftime("%d.%m.%Y %H:%M"),
+            "art": art,
+            "stichwort": e.alarmierung or "",
+            "ort": e.adresse or e.ort or "",
+            "lat": e.lat,
+            "lon": e.lon,
+        })
+
+    return templates.TemplateResponse(
+        "karte.html",
+        {
+            "request": request,
+            "user": user,
+            "points_json": json.dumps(points).replace("</", "<\\/"),
+            "colors_json": json.dumps(KARTE_FARBEN),
+            "farben": KARTE_FARBEN,
+            "counts": counts,
+            "anzahl": len(points),
+            "ohne_position": ohne,
+            "preset": preset,
+            "from_date": from_date or "",
+            "to_date": to_date or "",
+            "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
+        },
+    )
+
+
 # ------------------------------------------------------------ Einsätze ----
 
 def _einsatz_form_context(request: Request, user, db: Session, einsatz=None):

@@ -18,6 +18,48 @@
     return map;
   }
 
+  // Übersicht aller Einsätze (Issue #40): farbige Punkte je Art, gruppiert
+  window.einsatzMapOverview = function (el, points, colors) {
+    var map = baseMap(el);
+    var cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
+    var byArt = {};
+    points.forEach(function (p) {
+      var m = L.circleMarker([p.lat, p.lon], {
+        radius: 8, weight: 2, color: "#fff", fillColor: colors[p.art] || "#888", fillOpacity: 0.95,
+      });
+      var div = document.createElement("div");
+      var a = document.createElement("a");
+      a.href = "/einsaetze/" + p.id;
+      a.textContent = "Einsatz #" + p.nummer;
+      var b = document.createElement("strong");
+      b.appendChild(a);
+      div.appendChild(b);
+      [p.datum + " · " + p.art, p.stichwort, p.ort].forEach(function (t) {
+        if (!t) return;
+        div.appendChild(document.createElement("br"));
+        div.appendChild(document.createTextNode(t));
+      });
+      m.bindPopup(div);
+      (byArt[p.art] = byArt[p.art] || []).push(m);
+    });
+    function fit() {
+      var layers = cluster.getLayers();
+      if (layers.length) {
+        map.fitBounds(L.featureGroup(layers).getBounds().pad(0.15), { maxZoom: 15 });
+      } else {
+        map.setView(DEFAULT_VIEW, 6);
+      }
+    }
+    function show(arts) {
+      cluster.clearLayers();
+      arts.forEach(function (art) { cluster.addLayers(byArt[art] || []); });
+      fit();
+    }
+    map.addLayer(cluster);
+    window.addEventListener("beforeprint", function () { map.invalidateSize(); fit(); });
+    return { show: show };
+  };
+
   // Nur anzeigen (Einsatzdetail)
   window.einsatzMapView = function (el, lat, lon) {
     var map = baseMap(el, { scrollWheelZoom: false });

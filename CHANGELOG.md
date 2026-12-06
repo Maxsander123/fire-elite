@@ -3,6 +3,13 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.18 (2026-12-07)
+- Neues Menü „Karte“: alle Einsätze mit Position auf einer OpenStreetMap-Karte, farbig nach Einsatzart, nahe Einsätze werden gruppiert (Issue #40)
+- Klick auf einen Punkt zeigt Nummer, Datum, Art und Stichwort mit Link zum Einsatz
+- Zeitraum wie auf der Statistikseite wählbar, Einsatzarten lassen sich ein- und ausblenden
+- Hinweis, wie viele Einsätze im Zeitraum noch keine Position haben; es wird nichts nachträglich gesucht
+- Die Karte lässt sich als PDF exportieren
+
 ## 1.17 (2026-12-06)
 - Einsatzdetail aufgeräumt: oben Einsatzdauer, Wochentag mit Datum, Uhrzeit der Alarmierung und Stichwort (Issue #35)
 - Neues Feld „Adresse“ am Einsatz. „Auf Karte suchen“ findet die Adresse über OpenStreetMap (Nominatim), danach lässt sich die Stecknadel auf die genaue Stelle ziehen oder per Klick setzen, die eingegebene Adresse bleibt dabei stehen
