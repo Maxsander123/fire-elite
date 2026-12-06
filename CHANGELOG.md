@@ -3,6 +3,13 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.11 (2026-12-06)
+- Neue Seite „Statistiken“ mit Zeitraumauswahl wie im Dashboard (Issue #26)
+- Einsätze nach Wochentag, Monat, Jahr und Uhrzeit der Alarmierung, jeweils mit dem Spitzenreiter
+- Übersicht aller Kalendertage: Tage mit den meisten Einsätzen und Tage ohne Einsatz
+- Einsatzdauer: Durchschnitt, Median, längster und kürzester Einsatz, Verteilung und Ø Dauer je Einsatzart
+- Weitere Kennzahlen: Anteil Nacht- und Wochenendeinsätze, Ø Einsätze pro Monat, längste Serie und längste Pause
+
 ## 1.10 (2026-10-30)
 - Wochenreport jetzt auch per Telegram und Signal, jede Person schaltet die Kanäle im Profil unter „Benachrichtigungen“ ein
 - Handynummer für Benutzer: im eigenen Profil oder durch Admins in der Benutzerverwaltung

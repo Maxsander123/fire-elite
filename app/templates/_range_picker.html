@@ -1,0 +1,27 @@
+{# Zeitraumauswahl für Dashboard und Statistiken; erwartet range_action #}
+<form method="get" action="{{ range_action }}" class="range-picker" id="range-form">
+  <label>Zeitraum
+    <select name="preset" id="preset-select">
+      {% for value, label in range_presets %}
+      <option value="{{ value }}" {{ "selected" if preset == value }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label id="from-label" style="{{ '' if preset == 'custom' else 'display:none;' }}">Von
+    <input type="date" name="from" value="{{ from_date }}">
+  </label>
+  <label id="to-label" style="{{ '' if preset == 'custom' else 'display:none;' }}">Bis
+    <input type="date" name="to" value="{{ to_date }}">
+  </label>
+  <div class="actions">
+    <button type="submit" class="btn">Anwenden</button>
+  </div>
+</form>
+<script>
+document.getElementById("preset-select").addEventListener("change", function () {
+  var isCustom = this.value === "custom";
+  document.getElementById("from-label").style.display = isCustom ? "" : "none";
+  document.getElementById("to-label").style.display = isCustom ? "" : "none";
+  if (!isCustom) this.form.submit();
+});
+</script>
