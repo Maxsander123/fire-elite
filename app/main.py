@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from pathlib import Path
 from datetime import datetime
 
 import pyotp
@@ -23,6 +24,7 @@ import csv_import
 import models
 import notifier
 import pictures
+import tenancy
 import scheduler
 from crud import BERLIN
 from database import Base, engine, get_db
@@ -83,6 +85,12 @@ MESSAGES = {
     "telegram_connected": "Telegram ist verbunden.",
     "telegram_not_found": "Keine Start-Nachricht gefunden. Bitte zuerst den Link öffnen und im Bot auf „Start“ tippen.",
     "telegram_disconnected": "Telegram wurde getrennt.",
+    "tenant_created": "Mandant wurde angelegt.",
+    "tenant_renamed": "Mandant wurde umbenannt.",
+    "tenant_deleted": "Mandant wurde mit allen Daten gelöscht.",
+    "tenant_delete_confirm": "Nicht gelöscht: Zur Bestätigung muss der Name des Mandanten genau eingetippt werden.",
+    "password_reset": "Passwort wurde zurückgesetzt.",
+    "password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
 }
 
 THEMES = {"system": "Wie Betriebssystem", "light": "Hell", "dark": "Dunkel"}
@@ -125,16 +133,49 @@ templates.env.globals["APP_VERSION"] = APP_VERSION
 templates.env.globals["CHANGELOG"] = CHANGELOG
 
 
+class EliteRedirect(Exception):
+    """Elite-Admin ruft eine Mandantenseite auf: zurück zur Mandantenverwaltung."""
+
+
+# Seiten, die der Elite-Admin nutzen darf. Alles andere gehört den Mandanten.
+ELITE_PATHS = ("/admin", "/profile", "/logout", "/about", "/login")
+
+
+@app.exception_handler(EliteRedirect)
+def _elite_redirect(request: Request, exc: EliteRedirect):
+    return RedirectResponse("/admin", status_code=303)
+
+
 def current_user(request: Request, db: Session):
+    """Angemeldeter Benutzer; setzt zugleich den Mandanten für alle weiteren
+    Abfragen dieser Anfrage (tenancy.py)."""
     user_id = request.session.get("user_id")
     if not user_id:
         return None
-    return db.query(models.User).filter(models.User.id == user_id).first()
+    user = (
+        db.query(models.User)
+        .execution_options(all_tenants=True)
+        .filter(models.User.id == user_id)
+        .first()
+    )
+    if not user:
+        request.session.clear()
+        return None
+    tenancy.set_tenant(db, None if user.elite else user.tenant_id)
+    if user.elite and not request.url.path.startswith(ELITE_PATHS):
+        raise EliteRedirect()
+    return user
 
 
 def require_admin(user):
-    if not user or user.role != models.Role.admin:
+    """Admin eines Mandanten."""
+    if not user or user.elite or user.role != models.Role.admin:
         raise HTTPException(403, "Nur für Admins")
+
+
+def require_elite(user):
+    if not user or not user.elite:
+        raise HTTPException(403, "Nur für den Elite-Admin")
 
 
 def _parse_local_dt(value: str) -> datetime:
@@ -147,7 +188,7 @@ def _parse_local_dt(value: str) -> datetime:
 def migrate_schema():
     """Tabellen anlegen und neue Spalten nachziehen. Läuft beim Start und nach
     einem Restore, weil ein älteres Backup die Tabellen ohne neuere Spalten
-    zurückspielt."""
+    zurückspielt. Alle Schritte sind wiederholbar."""
     Base.metadata.create_all(bind=engine)
     # create_all legt keine neuen Spalten in bestehenden Tabellen an
     with engine.begin() as conn:
@@ -163,40 +204,137 @@ def migrate_schema():
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_channels VARCHAR(255) NOT NULL DEFAULT ''"
         ))
+        _migrate_tenants(conn)
+
+
+def _migrate_tenants(conn):
+    """Mandanten (Issue #27): Spalten anlegen und alles, was noch keinem
+    Mandanten gehört (Daten aus der Zeit davor oder aus einem alten Backup),
+    dem ersten Mandanten zuordnen."""
+    fk = "INTEGER REFERENCES tenants(id) ON DELETE CASCADE"
+    for table in ("users", "einsaetze", "einsatzmittel", "settings"):
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS tenant_id {fk}"))
+    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS elite BOOLEAN NOT NULL DEFAULT false"))
+
+    legacy = conn.execute(text(
+        "SELECT (SELECT count(*) FROM einsaetze WHERE tenant_id IS NULL)"
+        " + (SELECT count(*) FROM einsatzmittel WHERE tenant_id IS NULL)"
+        " + (SELECT count(*) FROM users WHERE tenant_id IS NULL AND NOT elite)"
+    )).scalar()
+    tenant_id = conn.execute(text("SELECT min(id) FROM tenants")).scalar()
+    if legacy:
+        if tenant_id is None:
+            tenant_id = conn.execute(text(
+                "INSERT INTO tenants (name) VALUES ('Mandant 1') RETURNING id"
+            )).scalar()
+        for table in ("einsaetze", "einsatzmittel"):
+            conn.execute(text(f"UPDATE {table} SET tenant_id = :t WHERE tenant_id IS NULL"), {"t": tenant_id})
+        conn.execute(text("UPDATE users SET tenant_id = :t WHERE tenant_id IS NULL AND NOT elite"), {"t": tenant_id})
+        # Die alte einzige Settings-Zeile bleibt die globale (Backup-Zeit), der
+        # Mandant bekommt eine Kopie mit seinen Wochenreport-Einstellungen.
+        has_own = conn.execute(text("SELECT count(*) FROM settings WHERE tenant_id = :t"), {"t": tenant_id}).scalar()
+        if not has_own:
+            conn.execute(text(
+                "INSERT INTO settings (id, tenant_id, admin_email, weekly_report_day, weekly_report_time,"
+                " backup_time, backup_retention, weekly_report_subject, weekly_report_intro)"
+                " SELECT (SELECT coalesce(max(id), 0) + 1 FROM settings), :t, admin_email, weekly_report_day,"
+                " weekly_report_time, backup_time, backup_retention, weekly_report_subject, weekly_report_intro"
+                " FROM settings WHERE tenant_id IS NULL ORDER BY id LIMIT 1"
+            ), {"t": tenant_id})
+
+    for table in ("einsaetze", "einsatzmittel"):
+        conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN tenant_id SET NOT NULL"))
+    # Einsatznummern und Fahrzeugnamen sind nur noch je Mandant eindeutig
+    conn.execute(text("DROP INDEX IF EXISTS ix_einsaetze_nummer"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_einsaetze_nummer ON einsaetze (nummer)"))
+    conn.execute(text("ALTER TABLE einsatzmittel DROP CONSTRAINT IF EXISTS einsatzmittel_name_key"))
+    for table, name, cols in (
+        ("einsaetze", "uq_einsaetze_tenant_nummer", "tenant_id, nummer"),
+        ("einsatzmittel", "uq_einsatzmittel_tenant_name", "tenant_id, name"),
+        ("settings", "settings_tenant_id_key", "tenant_id"),
+    ):
+        conn.execute(text(
+            f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{name}') THEN "
+            f"ALTER TABLE {table} ADD CONSTRAINT {name} UNIQUE ({cols}); END IF; END $$"
+        ))
+    for table in ("users", "einsaetze", "einsatzmittel"):
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_tenant_id ON {table} (tenant_id)"))
+
+    if tenant_id is not None:
+        pictures.move_legacy_folders(tenant_id)
+
+
+def ensure_elite_admin(db: Session):
+    """Legt den Elite-Admin aus ELITE_ADMIN_USERNAME/ELITE_ADMIN_PASSWORD an,
+    falls es noch keinen gibt."""
+    if db.query(models.User).filter(models.User.elite.is_(True)).first():
+        return
+    username = os.environ.get("ELITE_ADMIN_USERNAME", "elite").strip() or "elite"
+    password = os.environ.get("ELITE_ADMIN_PASSWORD", "")
+    if db.query(models.User).filter(models.User.username == username).first():
+        print(f"Elite-Admin nicht angelegt: Benutzername '{username}' ist schon vergeben. "
+              "Bitte ELITE_ADMIN_USERNAME in der .env ändern.")
+        return
+    generated = not password
+    if generated:
+        import secrets
+        password = secrets.token_urlsafe(12)
+    db.add(models.User(
+        username=username,
+        password_hash=auth.hash_password(password),
+        role=models.Role.admin,
+        elite=True,
+        tenant_id=None,
+    ))
+    db.commit()
+    if generated:
+        print(f"Elite-Admin '{username}' angelegt, Passwort: {password} (bitte im Profil ändern)")
+    else:
+        print(f"Elite-Admin '{username}' angelegt.")
 
 
 @app.on_event("startup")
 def on_startup():
+    bootstrap()
+    app.state.scheduler = scheduler.start_scheduler()
+
+
+def bootstrap():
+    """Schema, Elite-Admin und Grundausstattung aller Mandanten. Beim Start und
+    nach einem Restore."""
     migrate_schema()
 
-    db = next(get_db())
+    db = tenancy.system_session()
     try:
-        if db.query(models.User).count() == 0:
+        # Neuinstallation: erster Mandant mit Admin aus ADMIN_USERNAME/ADMIN_PASSWORD
+        if db.query(models.Tenant).count() == 0:
+            tenant = models.Tenant(name="Mandant 1")
+            db.add(tenant)
+            db.flush()
             admin_user = os.environ.get("ADMIN_USERNAME", "admin")
             admin_pw = os.environ.get("ADMIN_PASSWORD", "changeme")
-            db.add(
-                models.User(
+            if not db.query(models.User).filter(models.User.username == admin_user).first():
+                db.add(models.User(
                     username=admin_user,
                     password_hash=auth.hash_password(admin_pw),
                     role=models.Role.admin,
-                )
-            )
+                    tenant_id=tenant.id,
+                ))
+                print(f"Admin-Benutzer '{admin_user}' angelegt.")
             db.commit()
-            print(f"Admin-Benutzer '{admin_user}' angelegt.")
-
-        crud.bereitstellung_einsatzmittel_id(db)
-        db.commit()
-
-        settings = crud.get_settings(db)
-        if not settings.admin_email:
-            env_admin_email = os.environ.get("ADMIN_EMAIL")
-            if env_admin_email:
-                settings.admin_email = env_admin_email
-                db.commit()
+        ensure_elite_admin(db)
+        tenant_ids = [t.id for t in db.query(models.Tenant).all()]
     finally:
         db.close()
 
-    app.state.scheduler = scheduler.start_scheduler()
+    for tid in tenant_ids:
+        crud.init_tenant(tid, admin_email=os.environ.get("ADMIN_EMAIL"))
+
+    db = tenancy.tenant_session(None)
+    try:
+        crud.get_settings(db)  # globale Zeile (Backup-Zeitplan)
+    finally:
+        db.close()
 
 
 # ---------------------------------------------------------------- Auth ----
@@ -215,7 +353,10 @@ def login(
     password: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.username == username).first()
+    user = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == username).first()
+    )
     if not user or not auth.verify_password(password, user.password_hash):
         return templates.TemplateResponse(
             "login.html",
@@ -244,7 +385,10 @@ def login_2fa(request: Request, code: str = Form(...), db: Session = Depends(get
     if not user_id:
         return RedirectResponse("/login", status_code=303)
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.id == user_id).first()
+    )
     if not user or not user.totp_enabled or not pyotp.TOTP(user.totp_secret).verify(code, valid_window=1):
         return templates.TemplateResponse(
             "login_2fa.html",
@@ -382,7 +526,7 @@ def profile_notifications_test(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    results = scheduler.run_weekly_report(only_user=user) or []
+    results = scheduler.run_weekly_report(user.tenant_id, only_user=user) or []
     if not results:
         flash = "Nichts verschickt: kein eingeschalteter und eingerichteter Kanal."
     else:
@@ -895,7 +1039,6 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
 
     settings = crud.get_settings(db)
     users = db.query(models.User).order_by(models.User.username).all()
-    backups = backup.list_backups()
 
     return templates.TemplateResponse(
         "settings.html",
@@ -904,7 +1047,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
             "user": user,
             "settings": settings,
             "users": users,
-            "backups": backups,
+            "tenant": db.get(models.Tenant, user.tenant_id),
             "weekdays": crud.WEEKDAYS,
             "channels": notifier.CHANNELS.values(),
         },
@@ -916,8 +1059,6 @@ def settings_schedule(
     request: Request,
     weekly_report_day: str = Form(...),
     weekly_report_time: str = Form(...),
-    backup_time: str = Form(...),
-    backup_retention: int = Form(...),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -928,8 +1069,6 @@ def settings_schedule(
     settings = crud.get_settings(db)
     settings.weekly_report_day = weekly_report_day
     settings.weekly_report_time = weekly_report_time
-    settings.backup_time = backup_time
-    settings.backup_retention = max(1, backup_retention)
     db.commit()
 
     scheduler.reschedule(app.state.scheduler)
@@ -964,7 +1103,7 @@ def settings_send_weekly_report_now(request: Request, db: Session = Depends(get_
     if not user:
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
-    scheduler.run_weekly_report()
+    scheduler.run_weekly_report(user.tenant_id)
     return RedirectResponse("/settings?msg=weekly_ok#email", status_code=303)
 
 
@@ -984,7 +1123,10 @@ def settings_user_new(
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
 
-    if db.query(models.User).filter(models.User.username == username).first():
+    if (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == username).first()
+    ):
         return RedirectResponse("/settings?msg=user_exists#benutzer", status_code=303)
     normalized_phone = notifier.normalize_phone(phone)
     if normalized_phone is None:
@@ -1101,29 +1243,186 @@ def settings_user_2fa_disable(user_id: int, request: Request, db: Session = Depe
     return RedirectResponse("/settings?msg=totp_disabled#benutzer", status_code=303)
 
 
-# ------------------------------------------------------------- Backups ----
+# ----------------------------------- Datensicherung des Mandanten (#27) ---
 
-@app.post("/settings/backups/run")
-def settings_backup_run(request: Request, db: Session = Depends(get_db)):
+@app.get("/settings/bilder.tar.gz")
+def settings_pictures_archive(request: Request, db: Session = Depends(get_db)):
+    """Alle Erinnerungsbilder des eigenen Mandanten als tar.gz."""
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
+    import tempfile
+    from starlette.background import BackgroundTask
+
+    fd, tmp = tempfile.mkstemp(suffix=".tar.gz")
+    os.close(fd)
+    pictures.build_tenant_archive(user.tenant_id, Path(tmp))
+    filename = f"bilder-{datetime.now(crud.BERLIN):%Y-%m-%d}.tar.gz"
+    return FileResponse(
+        tmp, filename=filename, media_type="application/gzip",
+        background=BackgroundTask(os.unlink, tmp),
+    )
+
+
+# ------------------------------------------- Elite-Admin: Mandanten (#27) --
+
+def _admin_redirect(msg: str, anchor: str = "mandanten"):
+    return RedirectResponse(f"/admin?msg={msg}#{anchor}", status_code=303)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+
+    tenants = db.query(models.Tenant).order_by(models.Tenant.name).all()
+    # Nur Benutzername und Rolle der Mandanten-Benutzer, keine Einsatzdaten
+    users = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.tenant_id.isnot(None))
+        .order_by(models.User.username).all()
+    )
+    users_by_tenant = {}
+    for u in users:
+        users_by_tenant.setdefault(u.tenant_id, []).append(u)
+    return templates.TemplateResponse(
+        "admin.html",
+        {
+            "request": request,
+            "user": user,
+            "tenants": tenants,
+            "users_by_tenant": users_by_tenant,
+            "settings": crud.get_settings(db),
+            "backups": backup.list_backups(),
+        },
+    )
+
+
+@app.post("/admin/tenants/new")
+def admin_tenant_new(
+    request: Request,
+    name: str = Form(...),
+    admin_username: str = Form(...),
+    admin_password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    try:
+        crud.create_tenant(db, name, admin_username, admin_password)
+    except ValueError as exc:
+        request.session["flash"] = str(exc)
+        return RedirectResponse("/admin#mandanten", status_code=303)
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("tenant_created")
+
+
+@app.post("/admin/tenants/{tenant_id}/rename")
+def admin_tenant_rename(tenant_id: int, request: Request, name: str = Form(...),
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    tenant = db.get(models.Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "Nicht gefunden")
+    name = name.strip()
+    clash = db.query(models.Tenant).filter(models.Tenant.name == name, models.Tenant.id != tenant_id).first()
+    if not name or clash:
+        request.session["flash"] = f"Einen Mandanten „{name}“ gibt es schon." if clash else "Name fehlt."
+        return RedirectResponse("/admin#mandanten", status_code=303)
+    tenant.name = name
+    db.commit()
+    return _admin_redirect("tenant_renamed")
+
+
+@app.post("/admin/tenants/{tenant_id}/delete")
+def admin_tenant_delete(tenant_id: int, request: Request, confirm_name: str = Form(""),
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    tenant = db.get(models.Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "Nicht gefunden")
+    if confirm_name.strip() != tenant.name:
+        return _admin_redirect("tenant_delete_confirm")
+    db.rollback()
+    crud.delete_tenant(tenant_id)
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("tenant_deleted")
+
+
+@app.post("/admin/users/{user_id}/password")
+def admin_user_password(user_id: int, request: Request, password: str = Form(...),
+                        db: Session = Depends(get_db)):
+    """Passwort eines Mandanten-Admins zurücksetzen (z.B. vergessen)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    target = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.id == user_id, models.User.tenant_id.isnot(None)).first()
+    )
+    if not target or target.role != models.Role.admin:
+        raise HTTPException(404, "Nicht gefunden")
+    if len(password) < 8:
+        return _admin_redirect("password_short")
+    target.password_hash = auth.hash_password(password)
+    db.commit()
+    return _admin_redirect("password_reset")
+
+
+# ------------------------------------------ Elite-Admin: Backups (global) --
+
+@app.post("/admin/backup-schedule")
+def admin_backup_schedule(
+    request: Request,
+    backup_time: str = Form(...),
+    backup_retention: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.backup_time = backup_time
+    settings.backup_retention = max(1, backup_retention)
+    db.commit()
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("schedule_ok", "backups")
+
+
+@app.post("/admin/backups/run")
+def admin_backup_run(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
 
     settings = crud.get_settings(db)
     try:
         backup.run_backup(retention=settings.backup_retention)
-        return RedirectResponse("/settings?msg=backup_ok#backups", status_code=303)
+        return _admin_redirect("backup_ok", "backups")
     except Exception:
-        return RedirectResponse("/settings?msg=backup_error#backups", status_code=303)
+        return _admin_redirect("backup_error", "backups")
 
 
-@app.get("/settings/backups/{filename}/download")
-def settings_backup_download(filename: str, request: Request, db: Session = Depends(get_db)):
+@app.get("/admin/backups/{filename}/download")
+def admin_backup_download(filename: str, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     try:
         path = backup.backup_path(filename)
@@ -1133,8 +1432,8 @@ def settings_backup_download(filename: str, request: Request, db: Session = Depe
     return FileResponse(path, filename=filename, media_type=media)
 
 
-@app.post("/settings/backups/{filename}/restore")
-def settings_backup_restore(
+@app.post("/admin/backups/{filename}/restore")
+def admin_backup_restore(
     filename: str,
     request: Request,
     confirm: str = Form(""),
@@ -1143,10 +1442,10 @@ def settings_backup_restore(
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     if confirm != "JA":
-        return RedirectResponse("/settings?msg=restore_not_confirmed#backups", status_code=303)
+        return _admin_redirect("restore_not_confirmed", "backups")
 
     # Offene Transaktion dieser Anfrage beenden: sie hält Sperren auf „users“
     # (vom Login-Check), und das DROP TABLE im Dump würde sonst ewig darauf warten.
@@ -1154,18 +1453,19 @@ def settings_backup_restore(
     db.close()
     try:
         backup.restore_backup(filename)
-        migrate_schema()
-        return RedirectResponse("/settings?msg=restore_ok#backups", status_code=303)
+        bootstrap()
+        scheduler.reschedule(app.state.scheduler)
+        return _admin_redirect("restore_ok", "backups")
     except Exception:
-        return RedirectResponse("/settings?msg=restore_error#backups", status_code=303)
+        return _admin_redirect("restore_error", "backups")
 
 
-@app.post("/settings/backups/{filename}/delete")
-def settings_backup_delete(filename: str, request: Request, db: Session = Depends(get_db)):
+@app.post("/admin/backups/{filename}/delete")
+def admin_backup_delete(filename: str, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     backup.delete_backup(filename)
-    return RedirectResponse("/settings?msg=backup_deleted#backups", status_code=303)
+    return _admin_redirect("backup_deleted", "backups")

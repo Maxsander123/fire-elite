@@ -31,10 +31,14 @@ deinem eigenen Server, die Daten bleiben bei dir.
 - **Wochenreport per Telegram oder Signal**: Jede Person kann sich den Report
   zusätzlich aufs Handy schicken lassen (kostenlos, Einrichtung siehe unten).
 - **Erinnerungsbilder**: Beliebig viele Fotos pro Einsatz, unverändert gespeichert
-  unter `data/pictures/Jahr/Monat/Tag/Einsatznummer-Stichwort` und nur nach Anmeldung sichtbar.
+  unter `data/pictures/mandant-<id>/Jahr/Monat/Tag/Einsatznummer-Stichwort` und nur nach Anmeldung sichtbar.
 - **Backups**: Tägliche Sicherung der Datenbank und der Bilder, dazu manuelle Sicherung,
   Download und Wiederherstellung direkt in der Weboberfläche.
-- **Benutzer und Rollen**: Admins dürfen alles, Viewer nur lesen. Optional
+- **Mandanten**: Mehrere Personen auf einem Server, jede mit eigenen Einsätzen,
+  Fahrzeugen, Einstellungen, Benutzern und Bildern. Der Elite-Admin legt Mandanten an
+  und löscht sie, kann das Passwort eines Mandanten-Admins zurücksetzen und kümmert
+  sich um die Backups, sieht aber keine Daten der Mandanten.
+- **Benutzer und Rollen**: Admins eines Mandanten dürfen dort alles, Viewer nur lesen. Optional
   Zwei-Faktor-Anmeldung mit einer Authenticator-App (Google Authenticator, Authy …).
 - **App fürs Handy**: Im Browser „Zum Home-Bildschirm hinzufügen“, dann startet
   Fire Elite wie eine eigene App im Vollbild.
@@ -56,7 +60,8 @@ Du brauchst einen Server (oder Raspberry Pi, NAS …) mit
    In der `.env` mindestens diese Werte ändern:
    - `POSTGRES_PASSWORD` (und dasselbe Passwort in `DATABASE_URL`)
    - `SECRET_KEY`: ein langer Zufallswert, z. B. aus `openssl rand -hex 32`
-   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login (Admin des ersten Mandanten)
+   - `ELITE_ADMIN_USERNAME` / `ELITE_ADMIN_PASSWORD`: Login für die Verwaltung von Mandanten und Backups
    - `SMTP_*` und `ADMIN_EMAIL`, falls du den Wochenreport per Mail willst
    - `TELEGRAM_BOT_TOKEN` bzw. `SIGNAL_*`, falls du den Report per Messenger willst
      (siehe [Benachrichtigungen per Telegram und Signal](#benachrichtigungen-per-telegram-und-signal))
@@ -91,7 +96,7 @@ Alles liegt im Ordner `data/` neben der `docker-compose.yml`:
 data/
   postgres/   # die Datenbank
   backups/    # tägliche und manuelle Backups (.tar mit Datenbank und Bildern)
-  pictures/   # Erinnerungsbilder, sortiert nach Jahr/Monat/Tag/Einsatznummer-Stichwort
+  pictures/   # Erinnerungsbilder, je Mandant unter mandant-<id>/Jahr/Monat/Tag/Nummer-Stichwort
   signal/     # nur bei Signal: das verknüpfte Signal-Konto
 ```
 

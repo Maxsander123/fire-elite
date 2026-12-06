@@ -1,7 +1,7 @@
 """Erinnerungsbilder zu Einsätzen (Issue #29).
 
 Die Bilder liegen unverändert (nicht verkleinert) im Dateisystem unter
-PICTURES_DIR/<Jahr>/<Monat>/<Tag>/<Einsatznummer>-<Stichwort>/, Stichwort ist
+PICTURES_DIR/mandant-<id>/<Jahr>/<Monat>/<Tag>/<Einsatznummer>-<Stichwort>/, Stichwort ist
 der Text aus „Alarmierung“. Der Ordner, in dem die Bilder eines Einsatzes
 gerade liegen, steht in einsaetze.bilder_ordner. Ändern sich Nummer, Datum
 oder Stichwort (auch durch Verschieben, Einfügen oder Löschen anderer
@@ -43,9 +43,15 @@ def folder_for(einsatz) -> str:
     return f"{start:%Y/%m/%d}/{einsatz.nummer}-{_safe_part(einsatz.alarmierung or '')}"
 
 
-def _abs(rel: str) -> Path:
-    path = (PICTURES_DIR / rel).resolve()
-    if PICTURES_DIR.resolve() not in path.parents:
+def tenant_dir(tenant_id: int) -> Path:
+    """Bildordner eines Mandanten (Issue #27)."""
+    return PICTURES_DIR / f"mandant-{int(tenant_id)}"
+
+
+def _abs(tenant_id: int, rel: str) -> Path:
+    base = tenant_dir(tenant_id).resolve()
+    path = (base / rel).resolve()
+    if base not in path.parents:
         raise ValueError("Ungültiger Pfad")
     return path
 
@@ -66,7 +72,7 @@ def list_pictures(einsatz):
     """Dateinamen der Bilder eines Einsatzes, sortiert."""
     if not einsatz.bilder_ordner:
         return []
-    folder = _abs(einsatz.bilder_ordner)
+    folder = _abs(einsatz.tenant_id, einsatz.bilder_ordner)
     if not folder.is_dir():
         return []
     return [
@@ -79,7 +85,7 @@ def list_pictures(einsatz):
 def picture_path(einsatz, filename: str) -> Path:
     if not einsatz.bilder_ordner or "/" in filename or "\\" in filename:
         raise FileNotFoundError
-    path = _abs(einsatz.bilder_ordner) / filename
+    path = _abs(einsatz.tenant_id, einsatz.bilder_ordner) / filename
     if not path.is_file() or path.suffix.lower() not in ALLOWED_EXTENSIONS:
         raise FileNotFoundError
     return path
@@ -95,7 +101,7 @@ def save_picture(db, einsatz, upload) -> bool:
     if not einsatz.bilder_ordner:
         einsatz.bilder_ordner = folder_for(einsatz)
         db.commit()
-    folder = _abs(einsatz.bilder_ordner)
+    folder = _abs(einsatz.tenant_id, einsatz.bilder_ordner)
     folder.mkdir(parents=True, exist_ok=True)
 
     stem = _safe_part(original.stem, 80)
@@ -122,7 +128,7 @@ def delete_folder(einsatz):
     """Beim Löschen eines Einsatzes: seine Bilder mit löschen."""
     if not einsatz.bilder_ordner:
         return
-    folder = _abs(einsatz.bilder_ordner)
+    folder = _abs(einsatz.tenant_id, einsatz.bilder_ordner)
     if folder.is_dir():
         shutil.rmtree(folder)
         _remove_empty_parents(folder)
@@ -145,7 +151,7 @@ def sync_folders(db):
 
     staged = []
     for e, target in moves:
-        src = _abs(e.bilder_ordner)
+        src = _abs(e.tenant_id, e.bilder_ordner)
         if not src.is_dir():
             # Ordner fehlt (z.B. nach Restore ohne Bilder): nur den Verweis anpassen
             e.bilder_ordner = target
@@ -156,7 +162,7 @@ def sync_folders(db):
         staged.append((e, tmp, target))
 
     for e, tmp, target in staged:
-        dst = _abs(target)
+        dst = _abs(e.tenant_id, target)
         dst.parent.mkdir(parents=True, exist_ok=True)
         if dst.exists():
             # sollte nicht vorkommen; dann Bilder zusammenführen statt überschreiben
@@ -171,3 +177,49 @@ def sync_folders(db):
         e.bilder_ordner = target
         logger.info(f"Bildordner umbenannt: {target}")
     db.commit()
+
+
+# ----------------------------------------------------- Mandanten (Issue #27)
+
+def move_legacy_folders(tenant_id: int):
+    """Bilder aus der Zeit vor den Mandanten (PICTURES_DIR/<Jahr>/…) in den
+    Ordner des Mandanten verschieben. Läuft bei jedem Start und nach einem
+    Restore, tut nichts, wenn es keine alten Jahresordner gibt."""
+    if not PICTURES_DIR.is_dir():
+        return
+    legacy = [p for p in PICTURES_DIR.iterdir() if p.is_dir() and re.fullmatch(r"\d{4}", p.name)]
+    if not legacy:
+        return
+    target = tenant_dir(tenant_id)
+    target.mkdir(parents=True, exist_ok=True)
+    for year in legacy:
+        dst = target / year.name
+        if not dst.exists():
+            year.rename(dst)
+            continue
+        # Jahr gibt es schon: Inhalte einzeln einsortieren
+        for src in sorted(year.rglob("*")):
+            if src.is_file():
+                rel = src.relative_to(year)
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                if not (dst / rel).exists():
+                    src.rename(dst / rel)
+        shutil.rmtree(year, ignore_errors=True)
+    logger.info(f"Bilder aus der Zeit vor den Mandanten nach {target.name} verschoben")
+
+
+def delete_tenant_dir(tenant_id: int):
+    shutil.rmtree(tenant_dir(tenant_id), ignore_errors=True)
+
+
+def build_tenant_archive(tenant_id: int, out_path: Path) -> Path:
+    """Alle Bilder eines Mandanten als tar.gz (Download in den Einstellungen)."""
+    import tarfile
+
+    folder = tenant_dir(tenant_id)
+    with tarfile.open(out_path, "w:gz") as tar:
+        if folder.is_dir():
+            for entry in sorted(folder.iterdir()):
+                if not entry.name.startswith("."):
+                    tar.add(entry, arcname=f"bilder/{entry.name}")
+    return out_path

@@ -3,6 +3,16 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.15 (2026-12-06)
+- Mandanten: mehrere Personen auf einem Server, jede mit eigenen Einsätzen, Fahrzeugen, Einstellungen, Benutzern, Wochenreport und Bildern (Issue #27)
+- Ein Mandant kann mehrere Benutzer haben, Admin und Viewer gelten innerhalb des Mandanten, Benutzernamen sind über alle Mandanten eindeutig
+- Neuer Elite-Admin (ELITE_ADMIN_USERNAME und ELITE_ADMIN_PASSWORD in der .env): legt Mandanten an, benennt sie um und löscht sie, setzt das Passwort eines Mandanten-Admins zurück, sieht aber keine Einsätze
+- Backups laufen jetzt nur noch beim Elite-Admin und sichern alle Mandanten zusammen, Backup-Uhrzeit und Aufbewahrung stellt er ein
+- Mandanten finden in den Einstellungen unter „Datensicherung“ den CSV-Export ihrer Einsätze und alle Bilder als tar.gz
+- Einsatznummern und Fahrzeugnamen zählen je Mandant, jeder Mandant beginnt bei Einsatz 1
+- Bestehende Benutzer, Einsätze, Fahrzeuge, Einstellungen und Bilder werden beim ersten Start automatisch zu „Mandant 1“, die Bilder liegen danach unter data/pictures/mandant-1
+- Ein älteres Backup lässt sich weiter einspielen, seine Daten landen dann ebenfalls beim ersten Mandanten
+
 ## 1.14 (2026-12-06)
 - Erinnerungsbilder: im Einsatzdetail beliebig viele Fotos hochladen, ansehen, herunterladen und löschen (Issue #29)
 - Die Bilder werden unverändert gespeichert unter data/pictures/Jahr/Monat/Tag/Einsatznummer-Stichwort, Stichwort ist der Text aus „Alarmierung“

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -21,11 +22,27 @@ class Role(str, enum.Enum):
     viewer = "viewer"
 
 
+class Tenant(Base):
+    """Mandant (Issue #27): eigene Einsätze, Fahrzeuge, Einstellungen, Benutzer
+    und Bilder. Mandanten sehen gegenseitig nichts, siehe tenancy.py."""
+
+    __tablename__ = "tenants"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(128), unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
+    # Benutzernamen sind über alle Mandanten eindeutig, der Login braucht keinen Mandanten
     username = Column(String(64), unique=True, nullable=False, index=True)
+    # Mandant des Benutzers; leer nur beim Elite-Admin
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
+    # Elite-Admin: verwaltet nur Mandanten und Backups, sieht keine Mandantendaten
+    elite = Column(Boolean, nullable=False, default=False, server_default="false")
     password_hash = Column(String(255), nullable=False)
     role = Column(Enum(Role), nullable=False, default=Role.viewer)
 
@@ -77,9 +94,11 @@ class AgtGeraet(str, enum.Enum):
 
 class Einsatzmittel(Base):
     __tablename__ = "einsatzmittel"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_einsatzmittel_tenant_name"),)
 
     id = Column(Integer, primary_key=True)
-    name = Column(String(64), unique=True, nullable=False)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(64), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     einsaetze = relationship("Einsatz", back_populates="einsatzmittel")
@@ -87,6 +106,7 @@ class Einsatzmittel(Base):
 
 class Einsatz(Base):
     __tablename__ = "einsaetze"
+    __table_args__ = (UniqueConstraint("tenant_id", "nummer", name="uq_einsaetze_tenant_nummer"),)
 
     # id ist der reine Datenbank-Primärschlüssel, unveränderlich.
     # nummer ist die fortlaufende, vom Nutzer sichtbare/editierbare
@@ -94,7 +114,9 @@ class Einsatz(Base):
     # eingefügter Einsatz alle folgenden Nummern verschieben kann,
     # ohne dass sich die interne Identität der Zeilen ändert.
     id = Column(Integer, primary_key=True)
-    nummer = Column(Integer, unique=True, nullable=False, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    # eindeutig je Mandant (uq_einsaetze_tenant_nummer)
+    nummer = Column(Integer, nullable=False, index=True)
 
     start = Column(DateTime(timezone=True), nullable=False)
     ende = Column(DateTime(timezone=True), nullable=False)
@@ -133,11 +155,13 @@ DEFAULT_WEEKLY_REPORT_INTRO = (
 
 
 class Settings(Base):
-    """Singleton-Tabelle (immer nur die Zeile mit id=1) mit allen konfigurierbaren Einstellungen."""
+    """Einstellungen: eine Zeile je Mandant (Wochenreport) und eine Zeile ohne
+    Mandant für den Elite-Admin (Backup-Zeit und -Aufbewahrung)."""
 
     __tablename__ = "settings"
 
-    id = Column(Integer, primary_key=True, default=1)
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, unique=True)
 
     # Empfänger des wöchentlichen Reports
     admin_email = Column(String(255), nullable=True)

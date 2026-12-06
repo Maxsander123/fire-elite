@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Mandanten{% endblock %}
+{% block content %}
+<h1>Elite-Verwaltung</h1>
+
+<div class="settings-nav">
+  <a href="#mandanten">Mandanten</a>
+  <a href="#neu">Neuer Mandant</a>
+  <a href="#backups">Backups</a>
+</div>
+
+<!-- ============ MANDANTEN ============ -->
+<section id="mandanten" class="panel full-panel">
+  <h2>Mandanten <span class="count">{{ tenants|length }}</span></h2>
+  <p class="muted">Jeder Mandant hat eigene Einsätze, Fahrzeuge, Einstellungen, Benutzer und Bilder.
+    Als Elite-Admin verwaltest du nur die Mandanten, ihre Daten siehst du nicht.</p>
+
+  {% for t in tenants %}
+  <div class="tenant-card">
+    <div class="tenant-head">
+      <h3>{{ t.name }}</h3>
+      <span class="muted small">angelegt {{ t.created_at.strftime("%d.%m.%Y") if t.created_at else "" }}</span>
+    </div>
+
+    <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Benutzer</th><th>Rolle</th><th>Passwort zurücksetzen</th></tr></thead>
+      <tbody>
+      {% for u in users_by_tenant.get(t.id, []) %}
+        <tr>
+          <td>{{ u.username }}</td>
+          <td><span class="role-badge">{{ u.role.value }}</span></td>
+          <td>
+            {% if u.role.value == "admin" %}
+            <form method="post" action="/admin/users/{{ u.id }}/password" class="inline-form">
+              <input type="password" name="password" minlength="8" placeholder="Neues Passwort" autocomplete="new-password" required>
+              <button type="submit" class="btn-secondary">Setzen</button>
+            </form>
+            {% else %}<span class="muted">nur für Admins</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="muted">Keine Benutzer.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+    <details>
+      <summary>Umbenennen oder löschen</summary>
+      <form method="post" action="/admin/tenants/{{ t.id }}/rename" class="inline-form">
+        <input type="text" name="name" value="{{ t.name }}" required>
+        <button type="submit" class="btn-secondary">Umbenennen</button>
+      </form>
+      <form method="post" action="/admin/tenants/{{ t.id }}/delete" class="inline-form"
+            onsubmit="return confirm('Mandant „{{ t.name }}“ mit ALLEN Einsätzen, Benutzern und Bildern endgültig löschen?');">
+        <input type="text" name="confirm_name" placeholder="Zur Bestätigung „{{ t.name }}“ eintippen" required>
+        <button type="submit" class="btn-secondary btn-danger">Mandant löschen</button>
+      </form>
+    </details>
+  </div>
+  {% else %}
+  <p class="muted">Noch keine Mandanten.</p>
+  {% endfor %}
+</section>
+
+<!-- ============ NEUER MANDANT ============ -->
+<section id="neu" class="panel full-panel">
+  <h2>Neuer Mandant</h2>
+  <form method="post" action="/admin/tenants/new" class="form-grid">
+    <label class="full">Name des Mandanten
+      <input type="text" name="name" required placeholder="z.B. Max Mustermann">
+    </label>
+    <label>Benutzername des ersten Admins
+      <input type="text" name="admin_username" required autocomplete="off">
+    </label>
+    <label>Passwort
+      <input type="password" name="admin_password" minlength="8" required autocomplete="new-password">
+    </label>
+    <p class="muted full">Der Admin des Mandanten legt danach selbst weitere Benutzer an und richtet
+      Fahrzeuge und den Wochenreport ein.</p>
+    <div class="full actions">
+      <button type="submit" class="btn">Mandant anlegen</button>
+    </div>
+  </form>
+</section>
+
+<!-- ============ BACKUPS ============ -->
+<section id="backups" class="panel full-panel">
+  <h2>Backups</h2>
+  <p class="muted">
+    Das Backup sichert alle Mandanten zusammen: die ganze Datenbank und alle Erinnerungsbilder.
+    Es läuft täglich zur eingestellten Uhrzeit, aufbewahrt werden die letzten
+    {{ settings.backup_retention }} Backups im Projektordner unter <code>./data/backups</code>.
+  </p>
+
+  <form method="post" action="/admin/backup-schedule" class="form-grid" style="margin-bottom:1.2rem;">
+    <label>Backup (täglich, Europe/Berlin)
+      <input type="time" name="backup_time" value="{{ settings.backup_time }}" required>
+    </label>
+    <label>Backups aufbewahren (Anzahl)
+      <input type="number" name="backup_retention" min="1" max="365" value="{{ settings.backup_retention }}" required>
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn-secondary">Zeitplan speichern</button>
+    </div>
+  </form>
+
+  <form method="post" action="/admin/backups/run" style="margin-bottom:1.2rem;">
+    <button type="submit" class="btn">Jetzt sichern</button>
+  </form>
+
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datei</th><th>Erstellt</th><th>Größe</th><th></th></tr></thead>
+    <tbody>
+    {% for b in backups %}
+      <tr>
+        <td>{{ b.filename }}</td>
+        <td>{{ b.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
+        <td>{{ b.size }}{% if not b.with_pictures %} <span class="muted">(ohne Bilder)</span>{% endif %}</td>
+        <td class="backup-actions">
+          <a href="/admin/backups/{{ b.filename }}/download" class="btn-secondary">Download</a>
+          <form method="post" action="/admin/backups/{{ b.filename }}/restore" style="display:inline"
+                onsubmit="return confirm('ACHTUNG: Dadurch werden ALLE aktuellen Daten aller Mandanten{% if b.with_pictures %} und alle Bilder{% endif %} durch den Stand von {{ b.created_at.strftime('%d.%m.%Y %H:%M') }} ersetzt. Fortfahren?');">
+            <input type="hidden" name="confirm" value="JA">
+            <button type="submit" class="btn-secondary btn-danger">Wiederherstellen</button>
+          </form>
+          <form method="post" action="/admin/backups/{{ b.filename }}/delete" style="display:inline"
+                onsubmit="return confirm('Backup {{ b.filename }} löschen?');">
+            <button type="submit" class="btn-secondary">Löschen</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">Noch keine Backups vorhanden.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

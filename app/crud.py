@@ -41,14 +41,82 @@ RANGE_PRESETS = [
 # --------------------------------------------------------------- Settings
 
 def get_settings(db: Session) -> "models.Settings":
-    """Holt die (einzige) Settings-Zeile, legt sie mit Defaults an falls nötig."""
-    settings = db.query(models.Settings).filter(models.Settings.id == 1).first()
+    """Holt die Settings-Zeile des aktuellen Mandanten (beim Elite-Admin bzw. in
+    einer Session ohne Mandant: die globale Zeile), legt sie bei Bedarf an."""
+    settings = db.query(models.Settings).first()
     if not settings:
-        settings = models.Settings(id=1)
+        new_id = (
+            db.query(func.max(models.Settings.id)).execution_options(all_tenants=True).scalar() or 0
+        ) + 1
+        settings = models.Settings(id=new_id)
         db.add(settings)
         db.commit()
         db.refresh(settings)
     return settings
+
+
+# ------------------------------------------------- Mandanten (Issue #27)
+
+def init_tenant(tenant_id: int, admin_email: str = None):
+    """Grundausstattung eines Mandanten: reserviertes Einsatzmittel und
+    Einstellungen. Wiederholbar (läuft bei jedem Start)."""
+    import tenancy
+
+    db = tenancy.tenant_session(tenant_id)
+    try:
+        bereitstellung_einsatzmittel_id(db)
+        db.commit()
+        settings = get_settings(db)
+        if admin_email and not settings.admin_email:
+            settings.admin_email = admin_email
+            db.commit()
+    finally:
+        db.close()
+
+
+def create_tenant(db: Session, name: str, admin_username: str, admin_password: str):
+    """Neuer Mandant mit seinem ersten Admin. db ist eine Session des Elite-Admins."""
+    import auth
+
+    name = (name or "").strip()
+    admin_username = (admin_username or "").strip()
+    if not name or not admin_username or not admin_password:
+        raise ValueError("Name, Benutzername und Passwort sind Pflicht.")
+    if db.query(models.Tenant).filter(models.Tenant.name == name).first():
+        raise ValueError(f"Einen Mandanten „{name}“ gibt es schon.")
+    if (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == admin_username).first()
+    ):
+        raise ValueError(f"Den Benutzernamen „{admin_username}“ gibt es schon.")
+    tenant = models.Tenant(name=name)
+    db.add(tenant)
+    db.flush()
+    db.add(models.User(
+        username=admin_username,
+        password_hash=auth.hash_password(admin_password),
+        role=models.Role.admin,
+        tenant_id=tenant.id,
+    ))
+    db.commit()
+    init_tenant(tenant.id)
+    return tenant
+
+
+def delete_tenant(tenant_id: int):
+    """Löscht einen Mandanten mit allen Einsätzen, Fahrzeugen, Einstellungen,
+    Benutzern und Bildern."""
+    import tenancy
+
+    db = tenancy.system_session()
+    try:
+        for model in (models.Einsatz, models.Einsatzmittel, models.Settings, models.User):
+            db.query(model).filter(model.tenant_id == tenant_id).delete(synchronize_session=False)
+        db.query(models.Tenant).filter(models.Tenant.id == tenant_id).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+    pictures.delete_tenant_dir(tenant_id)
 
 
 # ---------------------------------------------------------- Einsatzmittel
