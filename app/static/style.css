@@ -576,3 +576,14 @@ details.commits > summary { font-size: 0.85rem; }
   .hero-value { font-size: 1.05rem; }
   .leaflet-control-zoom { display: none; }
 }
+
+/* Karte aller Einsätze (Issue #40) */
+.karte-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-bottom: 0.8rem; }
+.karte-art { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.9rem; }
+.karte-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); }
+.karte-map { height: 65vh; min-height: 360px; }
+.karte-hint { margin-top: 0.6rem; font-size: 0.85rem; }
+@media print {
+  .karte-map { height: 600px; }
+  .karte-legend input { display: none; }
+}
