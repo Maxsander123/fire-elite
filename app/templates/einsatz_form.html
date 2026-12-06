@@ -23,8 +23,23 @@
   </label>
 
   <label>Ort
-    <input type="text" name="ort" value="{{ einsatz.ort if einsatz else '' }}" required>
+    <input type="text" name="ort" id="f-ort" value="{{ einsatz.ort if einsatz else '' }}" required>
   </label>
+
+  <div class="full map-picker">
+    <label>Adresse der Einsatzstelle (optional, für die Karte)
+      <input type="text" name="adresse" id="f-adresse" value="{{ einsatz.adresse if einsatz and einsatz.adresse else '' }}"
+             placeholder="z.B. Hauptstraße 5, 12345 Musterstadt">
+    </label>
+    <div class="map-actions">
+      <button type="button" class="btn-secondary" id="map-search">Auf Karte suchen</button>
+      <button type="button" class="btn-secondary" id="map-clear" hidden>Stecknadel entfernen</button>
+      <span class="muted small" id="map-msg">Ohne Adresse oder Stecknadel zeigt der Einsatz keine Karte. Klick in die Karte setzt die Nadel.</span>
+    </div>
+    <div id="map" class="einsatz-map"></div>
+    <input type="hidden" name="lat" id="f-lat" value="{{ einsatz.lat if einsatz and einsatz.lat is not none else '' }}">
+    <input type="hidden" name="lon" id="f-lon" value="{{ einsatz.lon if einsatz and einsatz.lon is not none else '' }}">
+  </div>
   <label>Art
     <select name="art" required>
       {% for a in art_options %}
@@ -160,5 +175,20 @@
 
   applyEingesetzt();
 })();
+</script>
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/einsatz-map.js"></script>
+<script>
+einsatzMapPicker({
+  el: document.getElementById("map"),
+  lat: document.getElementById("f-lat"),
+  lon: document.getElementById("f-lon"),
+  address: document.getElementById("f-adresse"),
+  ort: document.getElementById("f-ort"),
+  search: document.getElementById("map-search"),
+  clear: document.getElementById("map-clear"),
+  message: document.getElementById("map-msg"),
+});
 </script>
 {% endblock %}

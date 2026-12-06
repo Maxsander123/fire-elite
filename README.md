@@ -34,6 +34,10 @@ deinem eigenen Server, die Daten bleiben bei dir.
   unter `data/pictures/mandant-<id>/Jahr/Monat/Tag/Einsatznummer-Stichwort` und nur nach Anmeldung sichtbar.
 - **Backups**: Tägliche Sicherung der Datenbank und der Bilder, dazu manuelle Sicherung,
   Download und Wiederherstellung direkt in der Weboberfläche.
+- **Einsatzkarte**: Adresse am Einsatz, Suche über OpenStreetMap und verschiebbare
+  Stecknadel, Karte im Einsatzdetail und im PDF.
+- **Update-Hinweis**: „Über Elite“ zeigt alle Versionen mit Commits und meldet, wenn eine
+  neuere Version auf GitHub liegt (Abfrage höchstens alle 6 Stunden).
 - **Atemschutzpass**: Tauglichkeit als Ampel (G26, Belastungsübung, UVV, Einsatz/Übung),
   Realeinsätze automatisch aus den Einsätzen, Erinnerungen vor Ablauf, Export als PDF.
 - **Mandanten**: Mehrere Personen auf einem Server, jede mit eigenen Einsätzen,

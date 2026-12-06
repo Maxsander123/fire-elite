@@ -6,10 +6,34 @@
 <h1>Einsatz #{{ einsatz.nummer }} <span class="count">{{ einsatz.art.value }}</span>
   {{ pdf_button("Fire Elite Einsatz " ~ einsatz.nummer ~ " – " ~ einsatz.start.strftime("%d.%m.%Y")) }}</h1>
 
+{% set dauer = (einsatz.ende - einsatz.start).total_seconds() %}
+{% set wochentage = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] %}
+<div class="einsatz-hero">
+  <div class="hero-item"><span class="hero-value">{{ format_duration(dauer) }}</span><span class="label">Einsatzdauer</span></div>
+  <div class="hero-item"><span class="hero-value">{{ wochentage[einsatz.start.weekday()] }}</span><span class="label">{{ einsatz.start.strftime("%d.%m.%Y") }}</span></div>
+  <div class="hero-item"><span class="hero-value">{{ einsatz.start.strftime("%H:%M") }} Uhr</span><span class="label">Alarmierung</span></div>
+  <div class="hero-item"><span class="hero-value">{{ einsatz.alarmierung }}</span><span class="label">Stichwort</span></div>
+</div>
+
+{% if einsatz.lat is not none and einsatz.lon is not none %}
+<div class="panel full-panel map-panel">
+  <div class="map-head">
+    <div><span class="label">Einsatzstelle</span>{{ einsatz.adresse or einsatz.ort }}</div>
+    <a class="no-print small" href="https://www.openstreetmap.org/?mlat={{ einsatz.lat }}&mlon={{ einsatz.lon }}#map=17/{{ einsatz.lat }}/{{ einsatz.lon }}" target="_blank" rel="noopener">In OpenStreetMap öffnen</a>
+  </div>
+  <div id="map" class="einsatz-map"></div>
+</div>
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/einsatz-map.js"></script>
+<script>einsatzMapView(document.getElementById("map"), {{ einsatz.lat }}, {{ einsatz.lon }});</script>
+{% endif %}
+
 <div class="detail-grid">
   <div><span class="label">Start</span>{{ einsatz.start.strftime("%d.%m.%Y %H:%M") }}</div>
   <div><span class="label">Ende</span>{{ einsatz.ende.strftime("%d.%m.%Y %H:%M") }}</div>
   <div><span class="label">Ort</span>{{ einsatz.ort }}</div>
+  {% if einsatz.adresse %}<div><span class="label">Adresse</span>{{ einsatz.adresse }}</div>{% endif %}
   <div><span class="label">Art</span>{{ einsatz.art.value }}</div>
   <div><span class="label">Alarmierung</span>{{ einsatz.alarmierung }}</div>
   <div><span class="label">Eingesetzt</span>

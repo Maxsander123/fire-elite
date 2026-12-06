@@ -60,6 +60,12 @@
   </div>
 </nav>
 {% endif %}
+{% if user %}{% set upd = update_status() %}{% if upd.update_available %}
+<div class="update-bar no-print">
+  Update verfügbar: Version {{ upd.latest }} (installiert {{ upd.installed }}).
+  <a href="/about#updates">{{ "Was ist neu und wie aktualisieren" if user.elite else "Was ist neu" }}</a>
+</div>
+{% endif %}{% endif %}
 <main class="container">
 <div class="print-only print-header">🚒 Fire Elite</div>
 {% set flash_msg = request.session.pop("flash", None) %}
