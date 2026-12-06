@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 import models
+import pictures
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -219,6 +220,7 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
     db.add(einsatz)
     db.commit()
     db.refresh(einsatz)
+    pictures.sync_folders(db)  # nachgerückte Einsätze: Bildordner umbenennen
     return einsatz
 
 
@@ -245,6 +247,7 @@ def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, end
     einsatz.agt = agt
     db.commit()
     db.refresh(einsatz)
+    pictures.sync_folders(db)  # Nummer/Datum/Stichwort geändert: Bildordner umbenennen
     return einsatz
 
 
@@ -252,6 +255,7 @@ def delete_einsatz(db: Session, einsatz: "models.Einsatz"):
     """Löscht den Einsatz und rückt alle nachfolgenden Nummern eins auf,
     damit keine Lücke bleibt."""
     nummer = einsatz.nummer
+    pictures.delete_folder(einsatz)
     db.delete(einsatz)
     db.flush()
     rows = (
@@ -264,6 +268,7 @@ def delete_einsatz(db: Session, einsatz: "models.Einsatz"):
         row.nummer -= 1
         db.flush()
     db.commit()
+    pictures.sync_folders(db)
 
 
 def distinct_alarmierungen(db: Session):

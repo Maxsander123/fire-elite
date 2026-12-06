@@ -29,11 +29,50 @@
   </div>
 </div>
 
+<section id="bilder" class="panel full-panel bilder-panel">
+  <h2>Erinnerungsbilder <span class="count">{{ bilder|length }}</span></h2>
+  {% if bilder %}
+  <div class="bilder-grid">
+    {% for b in bilder %}
+    <figure class="bild">
+      <a href="/einsaetze/{{ einsatz.id }}/bilder/{{ b.name|urlencode }}" target="_blank" rel="noopener">
+        {% if b.browser %}
+        <img src="/einsaetze/{{ einsatz.id }}/bilder/{{ b.name|urlencode }}" alt="{{ b.name }}" loading="lazy">
+        {% else %}
+        <span class="bild-placeholder">{{ b.name.rsplit(".", 1)[-1]|upper }}<br><small>öffnen</small></span>
+        {% endif %}
+      </a>
+      <figcaption class="no-print">
+        <a href="/einsaetze/{{ einsatz.id }}/bilder/{{ b.name|urlencode }}?download=1" title="Herunterladen">{{ b.name }}</a>
+        {% if user.role.value == "admin" %}
+        <form method="post" action="/einsaetze/{{ einsatz.id }}/bilder/{{ b.name|urlencode }}/delete"
+              onsubmit="return confirm('Bild {{ b.name }} wirklich löschen?');">
+          <button type="submit" class="link-btn" title="Bild löschen">Löschen</button>
+        </form>
+        {% endif %}
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">Noch keine Bilder zu diesem Einsatz.</p>
+  {% endif %}
+  {% if user.role.value == "admin" %}
+  <form method="post" action="/einsaetze/{{ einsatz.id }}/bilder" enctype="multipart/form-data" class="bilder-upload no-print">
+    <input type="file" name="files" multiple required
+           accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif">
+    <button type="submit" class="btn">Hochladen</button>
+  </form>
+  <p class="muted small no-print">Die Bilder werden unverändert gespeichert unter
+    <code>data/pictures/{{ bilder_ordner }}</code> und sind nur nach Anmeldung sichtbar.</p>
+  {% endif %}
+</section>
+
 {% if user.role.value == "admin" %}
 <div class="actions no-print">
   <a href="/einsaetze/{{ einsatz.id }}/edit" class="btn">Bearbeiten</a>
   <form method="post" action="/einsaetze/{{ einsatz.id }}/delete" style="display:inline"
-        onsubmit="return confirm('Einsatz #{{ einsatz.nummer }} wirklich löschen? Die nachfolgenden Einsatznummern rücken dann eins auf.');">
+        onsubmit="return confirm('Einsatz #{{ einsatz.nummer }} wirklich löschen? Die nachfolgenden Einsatznummern rücken dann eins auf{% if bilder %}, und die {{ bilder|length }} Bilder werden mit gelöscht{% endif %}.');">
     <button type="submit" class="btn-secondary btn-danger">Löschen</button>
   </form>
 </div>

@@ -3,6 +3,15 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.14 (2026-12-06)
+- Erinnerungsbilder: im Einsatzdetail beliebig viele Fotos hochladen, ansehen, herunterladen und löschen (Issue #29)
+- Die Bilder werden unverändert gespeichert unter data/pictures/Jahr/Monat/Tag/Einsatznummer-Stichwort, Stichwort ist der Text aus „Alarmierung“
+- Ändern sich Einsatznummer, Datum oder Stichwort, auch durch Verschieben, Einfügen oder Löschen anderer Einsätze, werden die Ordner automatisch umbenannt
+- Bilder sind nur nach Anmeldung sichtbar, Hochladen und Löschen dürfen nur Admins, beim Löschen eines Einsatzes werden seine Bilder mit gelöscht
+- Backups enthalten jetzt Datenbank und Bilder (.tar), ältere .sql.gz-Backups lassen sich weiter wiederherstellen
+- docker-compose.yml: neues Volume ./data/pictures, nach dem Update einmal docker compose up -d ausführen
+- Wiederherstellen eines Backups in den Einstellungen hing bisher, weil die eigene Anfrage die Benutzertabelle gesperrt hielt, das ist behoben
+
 ## 1.13 (2026-12-06)
 - Akzentfarbe wählbar: im Profil unter „Darstellung“ neben Hell/Dunkel gibt es Orange (Standard), Rot, Blau, Grün, Petrol und Lila (Issue #30)
 - Jede Farbe ist für Hell und Dunkel getrennt abgestimmt, damit Links und Buttons gut lesbar bleiben

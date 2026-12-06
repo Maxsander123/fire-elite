@@ -22,6 +22,7 @@ import crud
 import csv_import
 import models
 import notifier
+import pictures
 import scheduler
 from crud import BERLIN
 from database import Base, engine, get_db
@@ -47,6 +48,9 @@ MESSAGES = {
     "einsatz_created": "Einsatz wurde angelegt.",
     "einsatz_updated": "Einsatz wurde gespeichert.",
     "einsatz_deleted": "Einsatz wurde gelöscht.",
+    "bilder_saved": "Bilder wurden gespeichert.",
+    "bilder_typ": "Mindestens eine Datei wurde übersprungen, erlaubt sind JPG, PNG, GIF, WebP und HEIC.",
+    "bild_deleted": "Bild wurde gelöscht.",
     "fahrzeug_created": "Einsatzmittel wurde angelegt.",
     "fahrzeug_deleted": "Einsatzmittel wurde gelöscht.",
     "schedule_ok": "Zeitplan gespeichert.",
@@ -140,8 +144,10 @@ def _parse_local_dt(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=BERLIN)
 
 
-@app.on_event("startup")
-def on_startup():
+def migrate_schema():
+    """Tabellen anlegen und neue Spalten nachziehen. Läuft beim Start und nach
+    einem Restore, weil ein älteres Backup die Tabellen ohne neuere Spalten
+    zurückspielt."""
     Base.metadata.create_all(bind=engine)
     # create_all legt keine neuen Spalten in bestehenden Tabellen an
     with engine.begin() as conn:
@@ -151,11 +157,17 @@ def on_startup():
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS accent VARCHAR(16) NOT NULL DEFAULT 'orange'"
         ))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS bilder_ordner VARCHAR(255)"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(32)"))
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_channels VARCHAR(255) NOT NULL DEFAULT ''"
         ))
+
+
+@app.on_event("startup")
+def on_startup():
+    migrate_schema()
 
     db = next(get_db())
     try:
@@ -685,8 +697,75 @@ def einsatz_detail(einsatz_id: int, request: Request, db: Session = Depends(get_
     if not einsatz:
         raise HTTPException(404, "Nicht gefunden")
     return templates.TemplateResponse(
-        "einsatz_detail.html", {"request": request, "user": user, "einsatz": einsatz}
+        "einsatz_detail.html",
+        {
+            "request": request,
+            "user": user,
+            "einsatz": einsatz,
+            "bilder": pictures.list_pictures(einsatz),
+            "bilder_ordner": pictures.folder_for(einsatz),
+        },
     )
+
+
+# ------------------------------------------- Erinnerungsbilder (Issue #29)
+
+def _einsatz_or_404(db: Session, einsatz_id: int):
+    einsatz = db.query(models.Einsatz).filter(models.Einsatz.id == einsatz_id).first()
+    if not einsatz:
+        raise HTTPException(404, "Nicht gefunden")
+    return einsatz
+
+
+@app.get("/einsaetze/{einsatz_id}/bilder/{filename}")
+def einsatz_bild(einsatz_id: int, filename: str, request: Request, download: int = 0,
+                 db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    try:
+        path = pictures.picture_path(einsatz, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return FileResponse(
+        path,
+        filename=path.name if download else None,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.post("/einsaetze/{einsatz_id}/bilder")
+def einsatz_bilder_upload(einsatz_id: int, request: Request,
+                          files: List[UploadFile] = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    skipped = False
+    for f in files:
+        if not f.filename:
+            continue
+        if not pictures.save_picture(db, einsatz, f):
+            skipped = True
+    msg = "bilder_typ" if skipped else "bilder_saved"
+    return RedirectResponse(f"/einsaetze/{einsatz.id}?msg={msg}#bilder", status_code=303)
+
+
+@app.post("/einsaetze/{einsatz_id}/bilder/{filename}/delete")
+def einsatz_bild_delete(einsatz_id: int, filename: str, request: Request,
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    try:
+        pictures.delete_picture(einsatz, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return RedirectResponse(f"/einsaetze/{einsatz.id}?msg=bild_deleted#bilder", status_code=303)
 
 
 @app.get("/einsaetze/{einsatz_id}/edit", response_class=HTMLResponse)
@@ -1050,7 +1129,8 @@ def settings_backup_download(filename: str, request: Request, db: Session = Depe
         path = backup.backup_path(filename)
     except FileNotFoundError:
         raise HTTPException(404, "Backup nicht gefunden")
-    return FileResponse(path, filename=filename, media_type="application/gzip")
+    media = "application/x-tar" if filename.endswith(".tar") else "application/gzip"
+    return FileResponse(path, filename=filename, media_type=media)
 
 
 @app.post("/settings/backups/{filename}/restore")
@@ -1068,8 +1148,13 @@ def settings_backup_restore(
     if confirm != "JA":
         return RedirectResponse("/settings?msg=restore_not_confirmed#backups", status_code=303)
 
+    # Offene Transaktion dieser Anfrage beenden: sie hält Sperren auf „users“
+    # (vom Login-Check), und das DROP TABLE im Dump würde sonst ewig darauf warten.
+    db.rollback()
+    db.close()
     try:
         backup.restore_backup(filename)
+        migrate_schema()
         return RedirectResponse("/settings?msg=restore_ok#backups", status_code=303)
     except Exception:
         return RedirectResponse("/settings?msg=restore_error#backups", status_code=303)

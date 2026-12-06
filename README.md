@@ -30,7 +30,9 @@ deinem eigenen Server, die Daten bleiben bei dir.
   sieben Tage. Tag, Uhrzeit, Empfänger und Text stellst du selbst ein.
 - **Wochenreport per Telegram oder Signal**: Jede Person kann sich den Report
   zusätzlich aufs Handy schicken lassen (kostenlos, Einrichtung siehe unten).
-- **Backups**: Tägliche Sicherung der Datenbank, dazu manuelle Sicherung,
+- **Erinnerungsbilder**: Beliebig viele Fotos pro Einsatz, unverändert gespeichert
+  unter `data/pictures/Jahr/Monat/Tag/Einsatznummer-Stichwort` und nur nach Anmeldung sichtbar.
+- **Backups**: Tägliche Sicherung der Datenbank und der Bilder, dazu manuelle Sicherung,
   Download und Wiederherstellung direkt in der Weboberfläche.
 - **Benutzer und Rollen**: Admins dürfen alles, Viewer nur lesen. Optional
   Zwei-Faktor-Anmeldung mit einer Authenticator-App (Google Authenticator, Authy …).
@@ -88,7 +90,8 @@ Alles liegt im Ordner `data/` neben der `docker-compose.yml`:
 ```
 data/
   postgres/   # die Datenbank
-  backups/    # tägliche und manuelle Backups (.sql.gz)
+  backups/    # tägliche und manuelle Backups (.tar mit Datenbank und Bildern)
+  pictures/   # Erinnerungsbilder, sortiert nach Jahr/Monat/Tag/Einsatznummer-Stichwort
   signal/     # nur bei Signal: das verknüpfte Signal-Konto
 ```
 

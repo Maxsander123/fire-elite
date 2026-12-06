@@ -43,6 +43,8 @@ services:
     volumes:
       # DB-Dumps landen dauerhaft im Projektordner unter ./data/backups
       - ./data/backups:/data/backups
+      # Erinnerungsbilder zu den Einsätzen (data/pictures/Jahr/Monat/Tag/Nummer-Stichwort)
+      - ./data/pictures:/data/pictures
     ports:
       - "8086:8000"
 
