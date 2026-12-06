@@ -135,8 +135,8 @@
   <h2>Backups</h2>
   <p class="muted">
     Automatisches Backup läuft täglich zur oben eingestellten Uhrzeit, es werden die letzten
-    {{ settings.backup_retention }} Backups aufbewahrt. Die Dateien liegen dauerhaft im
-    Projektordner unter <code>./data/backups</code>.
+    {{ settings.backup_retention }} Backups aufbewahrt. Jedes Backup enthält die Datenbank und alle
+    Erinnerungsbilder. Die Dateien liegen dauerhaft im Projektordner unter <code>./data/backups</code>.
   </p>
 
   <form method="post" action="/settings/backups/run" style="margin-bottom:1.2rem;">
@@ -151,11 +151,11 @@
       <tr>
         <td>{{ b.filename }}</td>
         <td>{{ b.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
-        <td>{{ b.size_kb }} KB</td>
+        <td>{{ b.size }}{% if not b.with_pictures %} <span class="muted">(ohne Bilder)</span>{% endif %}</td>
         <td class="backup-actions">
           <a href="/settings/backups/{{ b.filename }}/download" class="btn-secondary">Download</a>
           <form method="post" action="/settings/backups/{{ b.filename }}/restore" style="display:inline"
-                onsubmit="return confirm('ACHTUNG: Dadurch werden ALLE aktuellen Daten durch den Stand von {{ b.created_at.strftime('%d.%m.%Y %H:%M') }} ersetzt. Fortfahren?');">
+                onsubmit="return confirm('ACHTUNG: Dadurch werden ALLE aktuellen Daten{% if b.with_pictures %} und Bilder{% endif %} durch den Stand von {{ b.created_at.strftime('%d.%m.%Y %H:%M') }} ersetzt. Fortfahren?');">
             <input type="hidden" name="confirm" value="JA">
             <button type="submit" class="btn-secondary btn-danger">Wiederherstellen</button>
           </form>

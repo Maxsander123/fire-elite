@@ -116,6 +116,10 @@ class Einsatz(Base):
     # nur befüllt, wenn angeschnauft == True
     agt = Column(Enum(AgtGeraet), nullable=True)
 
+    # Ordner der Erinnerungsbilder relativ zu PICTURES_DIR (siehe pictures.py),
+    # leer solange es keine Bilder gibt
+    bilder_ordner = Column(String(255), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

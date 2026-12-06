@@ -501,3 +501,22 @@ details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; marg
   .data-table thead { display: table-header-group; }
   .clickable-rows tbody tr[data-href]:hover td { background: none; }
 }
+
+/* Einsatzdetail: Erinnerungsbilder (Issue #29) */
+.bilder-panel { margin-top: 1.2rem; }
+.bilder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.bild { margin: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.bild img, .bild-placeholder { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.bild-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); font-weight: 600; text-align: center; }
+.bild figcaption { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; padding: 0.35rem 0.5rem; font-size: 0.75rem; }
+.bild figcaption a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.bild figcaption form { margin: 0; }
+.link-btn { background: none; border: none; padding: 0; color: var(--bad); font-size: 0.75rem; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.bilder-upload { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.bilder-upload input[type="file"] { color: var(--text-muted); font-size: 0.85rem; }
+p.small { font-size: 0.8rem; margin-top: 0.6rem; }
+@media print {
+  .bilder-grid { grid-template-columns: repeat(3, 1fr); }
+  .bild { break-inside: avoid; }
+}
