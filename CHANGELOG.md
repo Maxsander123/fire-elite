@@ -3,6 +3,11 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.12 (2026-12-06)
+- „Als PDF exportieren“ auf Statistiken, Dashboard, Einsatzliste und Einsatzdetail (Issue #26)
+- Der Button öffnet den Druckdialog mit eigenem Druck-Layout: helles Papier, ohne Menü und Buttons, gewählter Zeitraum im Kopf, dort „Als PDF speichern“ wählen
+- Einsatzliste: „Als CSV exportieren“ lädt alle Einsätze im Format des CSV-Imports herunter, die Datei lässt sich also wieder einspielen
+
 ## 1.11 (2026-12-06)
 - Neue Seite „Statistiken“ mit Zeitraumauswahl wie im Dashboard (Issue #26)
 - Einsätze nach Wochentag, Monat, Jahr und Uhrzeit der Alarmierung, jeweils mit dem Spitzenreiter

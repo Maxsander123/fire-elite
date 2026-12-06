@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
-
+{% from "_pdf_button.html" import pdf_button %}
 {% set range_action = "/" %}
+<h1>Dashboard {{ pdf_button("Fire Elite Dashboard – " ~ range_label) }}</h1>
 {% include "_range_picker.html" %}
 
 <div class="stat-grid">

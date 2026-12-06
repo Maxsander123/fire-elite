@@ -21,6 +21,9 @@ deinem eigenen Server, die Daten bleiben bei dir.
   mit den meisten und ohne Einsätze, Einsatzdauer (Schnitt, Median, längster und
   kürzester Einsatz), Nacht- und Wochenendanteil, längste Serie und Pause. Auch
   hier mit frei wählbarem Zeitraum.
+- **Export**: Statistiken, Dashboard, Einsatzliste und einzelne Einsätze als PDF
+  („Als PDF exportieren“, dann im Druckdialog „Als PDF speichern“), alle Einsätze
+  zusätzlich als CSV im Format des CSV-Imports.
 - **Eigene Fahrzeuge**: Die Liste der Einsatzmittel passt du an deine Wache an.
 - **CSV-Import**: Bestehende Einsätze aus einer Tabelle übernehmen (Format siehe unten).
 - **Wochenreport per E-Mail**: Einmal pro Woche eine Zusammenfassung der letzten

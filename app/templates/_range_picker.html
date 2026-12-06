@@ -1,4 +1,5 @@
 {# Zeitraumauswahl für Dashboard und Statistiken; erwartet range_action #}
+<p class="print-only print-range">Zeitraum: {{ range_label }}</p>
 <form method="get" action="{{ range_action }}" class="range-picker" id="range-form">
   <label>Zeitraum
     <select name="preset" id="preset-select">

@@ -398,3 +398,58 @@ code {
 .zero-days td:last-child { text-align: left; padding-left: 0.8rem; white-space: normal; }
 .stats-section { margin-top: 2rem; }
 details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; margin: 0.6rem 0; }
+
+/* PDF-Export: Druck-Layout (Button „Als PDF exportieren“ → Druckdialog → Als PDF speichern) */
+.pdf-btn { margin-left: auto; font-size: 0.85rem; font-weight: 400; }
+.print-only { display: none; }
+
+@page { size: A4; margin: 12mm; }
+
+@media print {
+  /* immer helles Papier, egal welches Farbschema eingestellt ist */
+  :root:root:root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-alt: #ffffff;
+    --border: #d9dce1;
+    --border-hover: #c6cad1;
+    --text: #1d2026;
+    --text-muted: #5f6570;
+    --accent: #c9431f;
+    --good: #1a7f37;
+    --bad: #cf222e;
+    --good-bg: rgba(26,127,55,0.12);
+    --bad-bg: rgba(207,34,46,0.12);
+  }
+  html, body { background: #fff; }
+  body { font-size: 11pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .navbar, .footer, .no-print, .range-picker, .alert, details > summary { display: none !important; }
+  .print-only { display: block; }
+  .print-header { font-weight: 700; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+  .print-range { color: var(--text-muted); margin: -0.6rem 0 1rem; }
+  .container { max-width: none; padding: 0; }
+  h1 { font-size: 1.4rem; }
+  a { color: inherit; }
+
+  .stat-grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-bottom: 1rem; gap: 0.6rem; }
+  .stat-card { padding: 0.7rem; }
+  .stat-value { font-size: 1.3rem; }
+  .stat-card, .chart-card, .panel, .detail-grid, .calendar-card, tr { break-inside: avoid; }
+  .stats-section { break-after: avoid; margin-top: 1rem; }
+  .chart-grid { grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
+  .chart-card.wide { grid-column: 1 / -1; }
+  /* Chart.js setzt die Canvas-Größe fürs Display; im Druck proportional auf die Spaltenbreite skalieren */
+  .chart-card .chart-wrap, .chart-card.wide .chart-wrap { height: auto; }
+  .chart-card canvas { max-width: 100% !important; height: auto !important; }
+  .panel-grid { grid-template-columns: repeat(3, 1fr); gap: 0.8rem; }
+  .table-wrap { overflow: visible; }
+  .cal-heatmap { font-size: 6.5pt; }
+  .cal-heatmap td { width: auto; min-width: 0; height: 1.1rem; }
+
+  /* Einsatzliste: im Ausdruck alle Spalten, Text darf umbrechen */
+  .data-table .hide-sm { display: table-cell !important; }
+  .data-table { border-radius: 0; }
+  .data-table th, .data-table td { padding: 0.25rem 0.35rem; font-size: 8pt; white-space: normal; }
+  .data-table thead { display: table-header-group; }
+  .clickable-rows tbody tr[data-href]:hover td { background: none; }
+}

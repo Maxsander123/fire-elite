@@ -156,3 +156,32 @@ def import_csv(db, raw_bytes: bytes) -> dict:
 
     db.commit()
     return {"imported": imported, "created_einsatzmittel": sorted(created_vehicle_names)}
+
+
+def export_csv(rows) -> str:
+    """Alle Einsätze im selben Format, das der CSV-Import erwartet (Rundreise
+    Export → Import möglich). Zeitstempel in Ortszeit mit Zeitzone."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(EXPECTED_HEADER)
+
+    def b(value):
+        return "" if value is None else ("true" if value else "false")
+
+    for r in rows:
+        writer.writerow([
+            r.nummer,
+            r.start.astimezone(crud.BERLIN).isoformat(),
+            r.ende.astimezone(crud.BERLIN).isoformat(),
+            r.ort,
+            r.art.value,
+            r.funktion.value,
+            b(r.eingesetzt),
+            r.alarmierung,
+            r.bemerkungen or "",
+            r.einsatzmittel.name if r.einsatzmittel else "",
+            b(r.angeschnauft),
+            r.agt.value if r.agt else "",
+        ])
+    # BOM, damit Excel Umlaute richtig erkennt; der Import liest utf-8-sig
+    return "\ufeff" + out.getvalue()
