@@ -3,6 +3,7 @@ import enum
 from sqlalchemy import (
     Boolean,
     Column,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -137,6 +138,8 @@ class Einsatz(Base):
     angeschnauft = Column(Boolean, nullable=True)
     # nur befüllt, wenn angeschnauft == True
     agt = Column(Enum(AgtGeraet), nullable=True)
+    # Zeit unter Atemschutz in Minuten, nur wenn angeschnauft (Atemschutzpass, #32)
+    agt_dauer_min = Column(Integer, nullable=True)
 
     # Ordner der Erinnerungsbilder relativ zu PICTURES_DIR (siehe pictures.py),
     # leer solange es keine Bilder gibt
@@ -179,3 +182,55 @@ class Settings(Base):
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+# ------------------------------------------------ Atemschutzpass (Issue #32)
+
+class AtemschutzPass(Base):
+    """Stammdaten des Atemschutzpasses, einer je Mandant."""
+
+    __tablename__ = "atemschutz_pass"
+
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, unique=True)
+    name = Column(String(128), nullable=True)
+    geburtsdatum = Column(Date, nullable=True)
+    feuerwehr = Column(String(255), nullable=True)
+    agt_lehrgang = Column(Date, nullable=True)
+    csa_lehrgang = Column(Date, nullable=True)
+    # bereits verschickte Erinnerungen, je Prüfpunkt "<stufe>:<gültig bis>", JSON
+    erinnerungen = Column(Text, nullable=False, default="{}", server_default="{}")
+
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+# Eintragsarten im Pass. Realeinsätze kommen nicht aus dieser Tabelle, sondern
+# direkt aus den Einsätzen (Funktion AGT, angeschnauft).
+EINTRAG_ARTEN = {
+    "einsatzuebung": "Einsatzübung",
+    "belastungsuebung": "Belastungsübung",
+    "uvv": "UVV-Unterweisung",
+    "g26": "G26 (Eignungsuntersuchung)",
+    "fortbildung": "Atemschutz-Fortbildung",
+    "sonstiges": "Sonstiges",
+}
+
+
+class AtemschutzEintrag(Base):
+    __tablename__ = "atemschutz_eintraege"
+
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    art = Column(String(32), nullable=False)
+    # Datum der Übung bzw. bei G26 das Ausstellungsdatum
+    datum = Column(Date, nullable=False)
+    # nur bei G26: Ablaufdatum laut Bescheinigung
+    gueltig_bis = Column(Date, nullable=True)
+    ort = Column(String(255), nullable=True)
+    geraet = Column(Enum(AgtGeraet), nullable=True)
+    dauer_min = Column(Integer, nullable=True)
+    bemerkung = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

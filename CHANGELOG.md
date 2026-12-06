@@ -3,6 +3,17 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.16 (2026-12-06)
+- Neuer Atemschutzpass unter „Atemschutz“, einer je Mandant (Issue #32)
+- Oben die Tauglichkeit als Ampel: Lehrgang, G26, Belastungsübung, UVV-Unterweisung sowie Realeinsatz oder Einsatzübung (ersatzweise eine zweite Belastungsübung). Rot heißt fehlt oder abgelaufen, gelb heißt läuft in den nächsten 3 Monaten ab
+- Belastungsübung und UVV gelten bis zum 31.12. des Folgejahres, bei der G26 trägst du Ausstellung und Ablauf aus der Bescheinigung ein
+- Realeinsätze kommen automatisch aus den Einsätzen mit Funktion AGT und „angeschnauft“, alle anderen Einträge (Übungen, UVV, G26, Fortbildung, Sonstiges) pflegst du im Pass
+- Stammdaten des Geräteträgers: Name, Geburtsdatum, Feuerwehr, AGT-Lehrgang und optional CSA-Lehrgang
+- Einsatzformular: neues Feld „Zeit unter Atemschutz (Minuten)“, auch im CSV-Export und -Import (optionale Spalte agt_dauer_min)
+- Erinnerungen jeden Morgen um 8 Uhr: 3 Monate vor Ablauf und beim Ablauf, über die Kanäle aus dem Profil und per Mail an den Empfänger des Wochenreports
+- Atemschutzpass als PDF exportierbar
+- Datenbank heißt im Docker-Netz jetzt zusätzlich „fire-elite-db“. In der .env bei DATABASE_URL „@db:5432“ durch „@fire-elite-db:5432“ ersetzen, sonst kann „db“ in einem geteilten Netz auf eine fremde Datenbank zeigen
+
 ## 1.15 (2026-12-06)
 - Mandanten: mehrere Personen auf einem Server, jede mit eigenen Einsätzen, Fahrzeugen, Einstellungen, Benutzern, Wochenreport und Bildern (Issue #27)
 - Ein Mandant kann mehrere Benutzer haben, Admin und Viewer gelten innerhalb des Mandanten, Benutzernamen sind über alle Mandanten eindeutig

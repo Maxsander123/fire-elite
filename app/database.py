@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://fireelite:fireelite@db:5432/fireelite"
+    "DATABASE_URL", "postgresql://fireelite:fireelite@fire-elite-db:5432/fireelite"
 )
 
 # Session-Zeitzone fest auf Europe/Berlin: Postgres liefert TIMESTAMPTZ sonst in

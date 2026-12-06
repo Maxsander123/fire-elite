@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Atemschutzpass{% endblock %}
+{% block content %}
+{% from "_pdf_button.html" import pdf_button %}
+<h1>Atemschutzpass
+  {{ pdf_button("Atemschutzpass " ~ (pass_.name or "") ~ " – " ~ today.strftime("%d.%m.%Y")) }}</h1>
+
+<!-- ============ TAUGLICHKEIT ============ -->
+<section class="panel full-panel">
+  <div class="ampel-head ampel-{{ overall.state }}">
+    <span class="ampel-dot"></span>
+    <div>
+      <div class="ampel-title">{{ overall.text }}</div>
+      <div class="muted small">Stand {{ fmt(today) }}{% if pass_.name %} · {{ pass_.name }}{% endif %}</div>
+    </div>
+  </div>
+  <div class="checks">
+    {% for c in checks %}
+    <div class="check check-{{ c.state }}">
+      <span class="ampel-dot"></span>
+      <div>
+        <strong>{{ c.label }}</strong>
+        <div class="muted small">{{ c.text }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="muted small no-print">Rot: fehlt oder abgelaufen, damit nicht tauglich. Gelb: läuft in den nächsten
+    3 Monaten ab bzw. ist für dieses Jahr noch offen. Erinnerungen kommen 3 Monate vor Ablauf und beim Ablauf
+    über die Kanäle aus deinem Profil und per Mail an den Empfänger des Wochenreports.</p>
+</section>
+
+<!-- ============ STAMMDATEN ============ -->
+<section id="stammdaten" class="panel full-panel">
+  <h2>Geräteträger</h2>
+  {% if user.role.value == "admin" %}
+  <form method="post" action="/atemschutz/pass" class="form-grid no-print">
+    <label>Name
+      <input type="text" name="name" value="{{ pass_.name or '' }}">
+    </label>
+    <label>Geburtsdatum
+      <input type="date" name="geburtsdatum" value="{{ pass_.geburtsdatum.isoformat() if pass_.geburtsdatum else '' }}">
+    </label>
+    <label class="full">Feuerwehr
+      <input type="text" name="feuerwehr" value="{{ pass_.feuerwehr or '' }}">
+    </label>
+    <label>AGT-Lehrgang am
+      <input type="date" name="agt_lehrgang" value="{{ pass_.agt_lehrgang.isoformat() if pass_.agt_lehrgang else '' }}">
+    </label>
+    <label>CSA-Lehrgang am (optional)
+      <input type="date" name="csa_lehrgang" value="{{ pass_.csa_lehrgang.isoformat() if pass_.csa_lehrgang else '' }}">
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn">Speichern</button>
+    </div>
+  </form>
+  {% endif %}
+  <div class="{% if user.role.value == 'admin' %}print-only{% endif %}"><div class="detail-grid">
+    <div><span class="label">Name</span>{{ pass_.name or "—" }}</div>
+    <div><span class="label">Geburtsdatum</span>{{ fmt(pass_.geburtsdatum) }}</div>
+    <div><span class="label">Feuerwehr</span>{{ pass_.feuerwehr or "—" }}</div>
+    <div><span class="label">AGT-Lehrgang</span>{{ fmt(pass_.agt_lehrgang) }}</div>
+    <div><span class="label">CSA-Lehrgang</span>{{ fmt(pass_.csa_lehrgang) }}</div>
+  </div></div>
+</section>
+
+<!-- ============ NEUER EINTRAG ============ -->
+{% if user.role.value == "admin" %}
+<section id="neu" class="panel full-panel no-print">
+  <h2>Neuer Eintrag</h2>
+  <p class="muted small">Realeinsätze musst du hier nicht eintragen. Jeder Einsatz mit Funktion AGT und
+    „angeschnauft“ erscheint automatisch im Pass, mit Gerät und Zeit unter Atemschutz aus dem Einsatz.</p>
+  <form method="post" action="/atemschutz/eintraege/new" class="form-grid">
+    <label>Art
+      <select name="art" id="f-art" required>
+        {% for key, label in arten.items() %}
+        <option value="{{ key }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label><span id="l-datum">Datum</span>
+      <input type="date" name="datum" required value="{{ today.isoformat() }}">
+    </label>
+    <label id="label-bis">Gültig bis (laut Bescheinigung)
+      <input type="date" name="gueltig_bis" id="f-bis">
+    </label>
+    <label>Ort
+      <input type="text" name="ort">
+    </label>
+    <label>Gerät
+      <select name="geraet">
+        <option value="">—</option>
+        {% for g in agt_options %}<option value="{{ g.value }}">{{ g.value }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Dauer (Minuten)
+      <input type="number" name="dauer_min" min="1" max="1439" inputmode="numeric">
+    </label>
+    <label class="full">Bemerkung
+      <input type="text" name="bemerkung">
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn">Eintrag speichern</button>
+    </div>
+  </form>
+  <script>
+  (function () {
+    var art = document.getElementById("f-art");
+    var bis = document.getElementById("f-bis");
+    var labelBis = document.getElementById("label-bis");
+    var lDatum = document.getElementById("l-datum");
+    function apply() {
+      var g26 = art.value === "g26";
+      labelBis.style.display = g26 ? "" : "none";
+      bis.required = g26;
+      lDatum.textContent = g26 ? "Ausgestellt am" : "Datum";
+    }
+    art.addEventListener("change", apply);
+    apply();
+  })();
+  </script>
+</section>
+{% endif %}
+
+<!-- ============ EINTRÄGE ============ -->
+<section id="eintraege" class="panel full-panel">
+  <h2>Einträge <span class="count">{{ eintraege|length }}</span></h2>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datum</th><th>Art</th><th>Ort</th><th>Gerät</th><th>Dauer</th><th>Bemerkung</th>
+      {% if user.role.value == "admin" %}<th class="no-print"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in eintraege %}
+      <tr>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>{% if e.einsatz_id %}<a href="/einsaetze/{{ e.einsatz_id }}">{{ e.art_label }} #{{ e.einsatz_nummer }}</a>{% else %}{{ e.art_label }}{% endif %}
+          {% if e.gueltig_bis %}<div class="muted small">gültig bis {{ fmt(e.gueltig_bis) }}</div>{% endif %}</td>
+        <td>{{ e.ort or "—" }}</td>
+        <td>{{ e.geraet or "—" }}</td>
+        <td>{{ (e.dauer_min ~ " min") if e.dauer_min else "—" }}</td>
+        <td>{{ e.bemerkung or "" }}</td>
+        {% if user.role.value == "admin" %}
+        <td class="no-print">
+          {% if e.id %}
+          <form method="post" action="/atemschutz/eintraege/{{ e.id }}/delete"
+                onsubmit="return confirm('Eintrag vom {{ fmt(e.datum) }} löschen?');">
+            <button type="submit" class="link-btn">Löschen</button>
+          </form>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Noch keine Einträge.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

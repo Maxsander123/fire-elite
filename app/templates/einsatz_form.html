@@ -78,6 +78,11 @@
     </select>
   </label>
 
+  <label id="label-agt-dauer">Zeit unter Atemschutz (Minuten)
+    <input type="number" name="agt_dauer_min" id="f-agt-dauer" min="1" max="1439" inputmode="numeric"
+           value="{{ einsatz.agt_dauer_min if einsatz and einsatz.agt_dauer_min else '' }}">
+  </label>
+
   <label class="full">Bemerkungen
     <textarea name="bemerkungen" rows="4">{{ einsatz.bemerkungen if einsatz and einsatz.bemerkungen else '' }}</textarea>
   </label>
@@ -99,6 +104,8 @@
   var labelAngeschnauft = document.getElementById("label-angeschnauft");
   var agt = document.getElementById("f-agt");
   var labelAgt = document.getElementById("label-agt");
+  var agtDauer = document.getElementById("f-agt-dauer");
+  var labelAgtDauer = document.getElementById("label-agt-dauer");
   var einsatzmittel = document.getElementById("f-einsatzmittel");
   var labelEinsatzmittel = document.getElementById("label-einsatzmittel");
   var bereitstellungOption = einsatzmittel.querySelector("option[data-bereitstellung]");
@@ -140,8 +147,10 @@
   function applyAngeschnauft() {
     var on = !labelAngeschnauft.classList.contains("field-disabled") && angeschnauft.checked;
     setDisabled(labelAgt, agt, !on);
+    setDisabled(labelAgtDauer, agtDauer, !on);
     if (!on) {
       agt.value = "";
+      agtDauer.value = "";
     }
   }
 

@@ -20,6 +20,7 @@
   {% if einsatz.funktion.value == "AGT" %}
   <div><span class="label">Angeschnauft</span>{{ "Ja" if einsatz.angeschnauft else "Nein" }}</div>
   <div><span class="label">AGT-Gerät</span>{{ einsatz.agt.value if einsatz.angeschnauft and einsatz.agt else "—" }}</div>
+  <div><span class="label">Unter Atemschutz</span>{{ (einsatz.agt_dauer_min ~ " min") if einsatz.angeschnauft and einsatz.agt_dauer_min else "—" }}</div>
   {% endif %}
 </div>
 
