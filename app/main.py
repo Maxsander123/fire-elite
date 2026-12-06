@@ -478,6 +478,40 @@ def dashboard(
     )
 
 
+@app.get("/statistiken", response_class=HTMLResponse)
+def statistiken(
+    request: Request,
+    preset: str = "all",
+    from_date: str = Query(None, alias="from"),
+    to_date: str = Query(None, alias="to"),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+
+    start, end = crud.resolve_range(preset, from_date, to_date)
+    stats = crud.get_extended_stats(db, start, end)
+    charts = {k: stats[k] for k in (
+        "by_weekday", "by_month", "by_year", "by_hour", "by_duration", "avg_duration_by_art",
+    )}
+    charts_json = json.dumps(charts).replace("</", "<\\/")
+
+    return templates.TemplateResponse(
+        "statistiken.html",
+        {
+            "request": request,
+            "user": user,
+            "stats": stats,
+            "charts_json": charts_json,
+            "preset": preset,
+            "from_date": from_date or "",
+            "to_date": to_date or "",
+            "range_presets": crud.RANGE_PRESETS,
+        },
+    )
+
+
 # ------------------------------------------------------------ Einsätze ----
 
 def _einsatz_form_context(request: Request, user, db: Session, einsatz=None):

@@ -17,6 +17,10 @@ deinem eigenen Server, die Daten bleiben bei dir.
   Einsatzarten, Funktionen, Fahrzeugen, Orten, Stichworten, Atemschutz und
   Einsätzen pro Monat. Der Zeitraum ist frei wählbar (heute, letzte 30 Tage,
   dieses Jahr, eigener Von/Bis-Zeitraum …).
+- **Statistiken**: Einsätze nach Wochentag, Monat, Jahr und Uhrzeit, Kalendertage
+  mit den meisten und ohne Einsätze, Einsatzdauer (Schnitt, Median, längster und
+  kürzester Einsatz), Nacht- und Wochenendanteil, längste Serie und Pause. Auch
+  hier mit frei wählbarem Zeitraum.
 - **Eigene Fahrzeuge**: Die Liste der Einsatzmittel passt du an deine Wache an.
 - **CSV-Import**: Bestehende Einsätze aus einer Tabelle übernehmen (Format siehe unten).
 - **Wochenreport per E-Mail**: Einmal pro Woche eine Zusammenfassung der letzten
