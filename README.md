@@ -34,6 +34,8 @@ deinem eigenen Server, die Daten bleiben bei dir.
   unter `data/pictures/mandant-<id>/Jahr/Monat/Tag/Einsatznummer-Stichwort` und nur nach Anmeldung sichtbar.
 - **Backups**: Tägliche Sicherung der Datenbank und der Bilder, dazu manuelle Sicherung,
   Download und Wiederherstellung direkt in der Weboberfläche.
+- **Atemschutzpass**: Tauglichkeit als Ampel (G26, Belastungsübung, UVV, Einsatz/Übung),
+  Realeinsätze automatisch aus den Einsätzen, Erinnerungen vor Ablauf, Export als PDF.
 - **Mandanten**: Mehrere Personen auf einem Server, jede mit eigenen Einsätzen,
   Fahrzeugen, Einstellungen, Benutzern und Bildern. Der Elite-Admin legt Mandanten an
   und löscht sie, kann das Passwort eines Mandanten-Admins zurücksetzen und kümmert
@@ -58,7 +60,9 @@ Du brauchst einen Server (oder Raspberry Pi, NAS …) mit
    cp .env.example .env
    ```
    In der `.env` mindestens diese Werte ändern:
-   - `POSTGRES_PASSWORD` (und dasselbe Passwort in `DATABASE_URL`)
+   - `POSTGRES_PASSWORD` (und dasselbe Passwort in `DATABASE_URL`). Als Host in
+     `DATABASE_URL` steht `fire-elite-db`. Bitte so lassen und nicht `db` nehmen: Hängt
+     der Stack in einem Netz mit anderen Stacks, kann `db` auf deren Datenbank zeigen.
    - `SECRET_KEY`: ein langer Zufallswert, z. B. aus `openssl rand -hex 32`
    - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login (Admin des ersten Mandanten)
    - `ELITE_ADMIN_USERNAME` / `ELITE_ADMIN_PASSWORD`: Login für die Verwaltung von Mandanten und Backups

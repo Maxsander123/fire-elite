@@ -20,7 +20,10 @@ from sqlalchemy.orm import Session, with_loader_criteria
 import models
 from database import SessionLocal
 
-TENANT_MODELS = (models.Einsatz, models.Einsatzmittel, models.Settings, models.User)
+TENANT_MODELS = (
+    models.Einsatz, models.Einsatzmittel, models.Settings, models.User,
+    models.AtemschutzPass, models.AtemschutzEintrag,
+)
 _NO_TENANT = -1  # gibt es nie: ohne Mandant keine Treffer
 
 ALL_TENANTS = {"all_tenants": True}
@@ -52,7 +55,7 @@ def _set_tenant_on_new_rows(session, flush_context, instances):
     for obj in session.new:
         if isinstance(obj, TENANT_MODELS) and getattr(obj, "tenant_id", None) is None:
             if tid == _NO_TENANT:
-                if isinstance(obj, (models.Einsatz, models.Einsatzmittel)):
+                if not isinstance(obj, (models.Settings, models.User)):
                     raise RuntimeError("Kein Mandant gesetzt")
                 continue
             obj.tenant_id = tid

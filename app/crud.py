@@ -110,7 +110,8 @@ def delete_tenant(tenant_id: int):
 
     db = tenancy.system_session()
     try:
-        for model in (models.Einsatz, models.Einsatzmittel, models.Settings, models.User):
+        for model in (models.AtemschutzEintrag, models.AtemschutzPass, models.Einsatz,
+                      models.Einsatzmittel, models.Settings, models.User):
             db.query(model).filter(model.tenant_id == tenant_id).delete(synchronize_session=False)
         db.query(models.Tenant).filter(models.Tenant.id == tenant_id).delete(synchronize_session=False)
         db.commit()
@@ -263,7 +264,8 @@ def normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt):
 
 
 def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eingesetzt,
-                    alarmierung, bemerkungen, einsatzmittel_id, angeschnauft, agt) -> "models.Einsatz":
+                    alarmierung, bemerkungen, einsatzmittel_id, angeschnauft, agt,
+                    agt_dauer_min=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -284,6 +286,7 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
         einsatzmittel_id=einsatzmittel_id,
         angeschnauft=angeschnauft,
         agt=agt,
+        agt_dauer_min=agt_dauer_min if angeschnauft else None,
     )
     db.add(einsatz)
     db.commit()
@@ -294,7 +297,7 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
 
 def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, ende, ort, art,
                     funktion, eingesetzt, alarmierung, bemerkungen, einsatzmittel_id,
-                    angeschnauft, agt) -> "models.Einsatz":
+                    angeschnauft, agt, agt_dauer_min=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -313,6 +316,7 @@ def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, end
     einsatz.einsatzmittel_id = einsatzmittel_id
     einsatz.angeschnauft = angeschnauft
     einsatz.agt = agt
+    einsatz.agt_dauer_min = agt_dauer_min if angeschnauft else None
     db.commit()
     db.refresh(einsatz)
     pictures.sync_folders(db)  # Nummer/Datum/Stichwort geändert: Bildordner umbenennen

@@ -39,7 +39,7 @@ def _human_size(size: int) -> str:
 
 
 def _database_url() -> str:
-    return os.environ.get("DATABASE_URL", "postgresql://fireelite:fireelite@db:5432/fireelite")
+    return os.environ.get("DATABASE_URL", "postgresql://fireelite:fireelite@fire-elite-db:5432/fireelite")
 
 
 def list_backups():

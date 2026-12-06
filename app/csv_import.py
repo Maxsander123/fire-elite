@@ -11,6 +11,9 @@ EXPECTED_HEADER = [
     "nummer", "start", "ende", "ort", "art", "funktion", "eingesetzt",
     "alarmierung", "bemerkungen", "einsatzmittel", "angeschnauft", "agt",
 ]
+# Seit 1.16 (Atemschutzpass, #32) zusätzlich die Zeit unter Atemschutz in
+# Minuten. Dateien ohne diese Spalte werden weiter angenommen.
+EXPORT_HEADER = EXPECTED_HEADER + ["agt_dauer_min"]
 
 
 class CsvImportError(ValueError):
@@ -79,7 +82,7 @@ def import_csv(db, raw_bytes: bytes) -> dict:
         raise CsvImportError("Datei konnte nicht als UTF-8 gelesen werden.")
 
     reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None or list(reader.fieldnames) != EXPECTED_HEADER:
+    if reader.fieldnames is None or list(reader.fieldnames) not in (EXPECTED_HEADER, EXPORT_HEADER):
         raise CsvImportError(
             "Spaltenüberschriften stimmen nicht mit dem erwarteten Schema überein. "
             f"Erwartet: {', '.join(EXPECTED_HEADER)}"
@@ -119,6 +122,9 @@ def import_csv(db, raw_bytes: bytes) -> dict:
             bemerkungen = (row["bemerkungen"] or "").strip() or None
             angeschnauft = _parse_optional_bool(row["angeschnauft"], "angeschnauft", i)
             agt = _parse_optional_enum(row["agt"], models.AgtGeraet, "agt", i)
+            agt_dauer_min = None
+            if (row.get("agt_dauer_min") or "").strip():
+                agt_dauer_min = _parse_int(row["agt_dauer_min"], "agt_dauer_min", i)
 
             einsatzmittel_name = (row["einsatzmittel"] or "").strip()
             if not eingesetzt:
@@ -146,6 +152,7 @@ def import_csv(db, raw_bytes: bytes) -> dict:
                     einsatzmittel_id=einsatzmittel.id if einsatzmittel else None,
                     angeschnauft=angeschnauft,
                     agt=agt,
+                    agt_dauer_min=agt_dauer_min if angeschnauft else None,
                 )
             )
             db.flush()
@@ -163,7 +170,7 @@ def export_csv(rows) -> str:
     Export → Import möglich). Zeitstempel in Ortszeit mit Zeitzone."""
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(EXPECTED_HEADER)
+    writer.writerow(EXPORT_HEADER)
 
     def b(value):
         return "" if value is None else ("true" if value else "false")
@@ -182,6 +189,7 @@ def export_csv(rows) -> str:
             r.einsatzmittel.name if r.einsatzmittel else "",
             b(r.angeschnauft),
             r.agt.value if r.agt else "",
+            r.agt_dauer_min or "",
         ])
     # BOM, damit Excel Umlaute richtig erkennt; der Import liest utf-8-sig
     return "\ufeff" + out.getvalue()

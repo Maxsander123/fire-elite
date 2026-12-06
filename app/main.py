@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 from starlette.middleware.sessions import SessionMiddleware
 
+import atemschutz
 import auth
 import backup
 import crud
@@ -91,6 +92,10 @@ MESSAGES = {
     "tenant_delete_confirm": "Nicht gelöscht: Zur Bestätigung muss der Name des Mandanten genau eingetippt werden.",
     "password_reset": "Passwort wurde zurückgesetzt.",
     "password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+    "pass_saved": "Passdaten wurden gespeichert.",
+    "eintrag_saved": "Eintrag wurde gespeichert.",
+    "eintrag_deleted": "Eintrag wurde gelöscht.",
+    "eintrag_invalid": "Eintrag nicht gespeichert: Art und Datum fehlen, oder bei G26 das Ablaufdatum.",
 }
 
 THEMES = {"system": "Wie Betriebssystem", "light": "Hell", "dark": "Dunkel"}
@@ -178,6 +183,15 @@ def require_elite(user):
         raise HTTPException(403, "Nur für den Elite-Admin")
 
 
+def _parse_minutes(value: str):
+    """Minuten aus einem Formularfeld, leer oder ungültig = None."""
+    try:
+        n = int((value or "").strip())
+    except ValueError:
+        return None
+    return n if 0 < n < 24 * 60 else None
+
+
 def _parse_local_dt(value: str) -> datetime:
     """Interpretiert ein <input type=datetime-local> als Europe/Berlin-Zeit,
     damit die TIMESTAMPTZ-Spalte den korrekten Offset speichert (wichtig an
@@ -199,6 +213,7 @@ def migrate_schema():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS accent VARCHAR(16) NOT NULL DEFAULT 'orange'"
         ))
         conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS bilder_ordner VARCHAR(255)"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS agt_dauer_min INTEGER"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(32)"))
         conn.execute(text(
@@ -802,6 +817,7 @@ def einsatz_new(
     einsatzmittel_id: str = Form(""),
     angeschnauft: str = Form(None),
     agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -823,6 +839,7 @@ def einsatz_new(
         einsatzmittel_id=int(einsatzmittel_id) if einsatzmittel_id else None,
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
+        agt_dauer_min=_parse_minutes(agt_dauer_min),
     )
     return RedirectResponse("/einsaetze?msg=einsatz_created", status_code=303)
 
@@ -942,6 +959,7 @@ def einsatz_edit(
     einsatzmittel_id: str = Form(""),
     angeschnauft: str = Form(None),
     agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -968,6 +986,7 @@ def einsatz_edit(
         einsatzmittel_id=int(einsatzmittel_id) if einsatzmittel_id else None,
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
+        agt_dauer_min=_parse_minutes(agt_dauer_min),
     )
     return RedirectResponse(f"/einsaetze/{einsatz.id}?msg=einsatz_updated", status_code=303)
 
@@ -983,6 +1002,111 @@ def einsatz_delete(einsatz_id: int, request: Request, db: Session = Depends(get_
         raise HTTPException(404, "Nicht gefunden")
     crud.delete_einsatz(db, einsatz)
     return RedirectResponse("/einsaetze?msg=einsatz_deleted", status_code=303)
+
+
+# ------------------------------------------------ Atemschutzpass (#32) --
+
+def _parse_date(value: str):
+    try:
+        return datetime.strptime((value or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+@app.get("/atemschutz", response_class=HTMLResponse)
+def atemschutz_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    p = atemschutz.get_pass(db)
+    check_list = atemschutz.checks(db, p)
+    return templates.TemplateResponse(
+        "atemschutz.html",
+        {
+            "request": request,
+            "user": user,
+            "pass_": p,
+            "checks": check_list,
+            "overall": atemschutz.overall(check_list),
+            "eintraege": atemschutz.eintraege(db),
+            "arten": models.EINTRAG_ARTEN,
+            "agt_options": list(models.AgtGeraet),
+            "tenant": db.get(models.Tenant, user.tenant_id),
+            "today": atemschutz.today(),
+            "fmt": atemschutz.fmt,
+        },
+    )
+
+
+@app.post("/atemschutz/pass")
+def atemschutz_pass_save(
+    request: Request,
+    name: str = Form(""),
+    geburtsdatum: str = Form(""),
+    feuerwehr: str = Form(""),
+    agt_lehrgang: str = Form(""),
+    csa_lehrgang: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    p = atemschutz.get_pass(db)
+    p.name = name.strip() or None
+    p.geburtsdatum = _parse_date(geburtsdatum)
+    p.feuerwehr = feuerwehr.strip() or None
+    p.agt_lehrgang = _parse_date(agt_lehrgang)
+    p.csa_lehrgang = _parse_date(csa_lehrgang)
+    db.commit()
+    return RedirectResponse("/atemschutz?msg=pass_saved#stammdaten", status_code=303)
+
+
+@app.post("/atemschutz/eintraege/new")
+def atemschutz_eintrag_new(
+    request: Request,
+    art: str = Form(...),
+    datum: str = Form(""),
+    gueltig_bis: str = Form(""),
+    ort: str = Form(""),
+    geraet: str = Form(""),
+    dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    d = _parse_date(datum)
+    bis = _parse_date(gueltig_bis)
+    if art not in models.EINTRAG_ARTEN or not d or (art == "g26" and not bis):
+        return RedirectResponse("/atemschutz?msg=eintrag_invalid#neu", status_code=303)
+    db.add(models.AtemschutzEintrag(
+        art=art,
+        datum=d,
+        gueltig_bis=bis if art == "g26" else None,
+        ort=ort.strip() or None,
+        geraet=models.AgtGeraet(geraet) if geraet in {g.value for g in models.AgtGeraet} else None,
+        dauer_min=_parse_minutes(dauer_min),
+        bemerkung=bemerkung.strip() or None,
+    ))
+    db.commit()
+    return RedirectResponse("/atemschutz?msg=eintrag_saved#eintraege", status_code=303)
+
+
+@app.post("/atemschutz/eintraege/{eintrag_id}/delete")
+def atemschutz_eintrag_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    e = db.query(models.AtemschutzEintrag).filter(models.AtemschutzEintrag.id == eintrag_id).first()
+    if not e:
+        raise HTTPException(404, "Nicht gefunden")
+    db.delete(e)
+    db.commit()
+    return RedirectResponse("/atemschutz?msg=eintrag_deleted#eintraege", status_code=303)
 
 
 # ----------------------------------------------------------- Fahrzeuge ----

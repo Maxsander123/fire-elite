@@ -87,6 +87,36 @@ def weekly_report_notification(data) -> notifier.Notification:
     )
 
 
+def run_atemschutz_reminders(tenant_ids=None):
+    """Täglich: Erinnerungen aus dem Atemschutzpass (Issue #32) an alle Benutzer
+    des Mandanten mit eingeschalteten Kanälen und per Mail an den Report-Empfänger."""
+    import atemschutz
+
+    if tenant_ids is None:
+        db = tenancy.system_session()
+        try:
+            tenant_ids = [t.id for t in db.query(models.Tenant).all()]
+        finally:
+            db.close()
+    for tenant_id in tenant_ids:
+        db = tenancy.tenant_session(tenant_id)
+        try:
+            due = atemschutz.due_reminders(db)
+            if not due:
+                continue
+            text = "\n".join(atemschutz.reminder_text(c) for c in due)
+            notification = notifier.Notification(kind="atemschutz", text=text)
+            for user in db.query(models.User).filter(models.User.notify_channels != "").all():
+                notifier.send_to_user(user, notification)
+            settings = crud.get_settings(db)
+            if settings.admin_email:
+                emailer.send_mail(settings.admin_email, "Atemschutzpass: Fristen", text)
+        except Exception:
+            logger.exception("Fehler bei den Atemschutz-Erinnerungen (Mandant %s)", tenant_id)
+        finally:
+            db.close()
+
+
 def run_backup_job():
     db = tenancy.tenant_session(None)  # globale Einstellungen
     try:
@@ -132,6 +162,13 @@ def reschedule(scheduler: BackgroundScheduler):
     for job in scheduler.get_jobs():
         if job.id.startswith("weekly_report") and job.id not in wanted:
             job.remove()
+
+    scheduler.add_job(
+        run_atemschutz_reminders,
+        CronTrigger(hour=8, minute=0, timezone=TZ),
+        id="atemschutz_reminders",
+        replace_existing=True,
+    )
 
     h, m = _parse_hhmm(backup_time, (3, 0))
     scheduler.add_job(
