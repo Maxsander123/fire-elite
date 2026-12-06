@@ -82,6 +82,16 @@ MESSAGES = {
 }
 
 THEMES = {"system": "Wie Betriebssystem", "light": "Hell", "dark": "Dunkel"}
+# Akzentfarben: Name -> (Anzeigename, Musterfarbe für die Auswahl). Die Farben
+# für Hell und Dunkel stehen in style.css unter :root[data-accent="..."].
+ACCENTS = {
+    "orange": ("Orange (Standard)", "#e0512f"),
+    "rot": ("Rot", "#e5484d"),
+    "blau": ("Blau", "#3b82f6"),
+    "gruen": ("Grün", "#2ea043"),
+    "petrol": ("Petrol", "#1b9aaa"),
+    "lila": ("Lila", "#a371f7"),
+}
 templates.env.globals["MESSAGES"] = MESSAGES
 
 def load_changelog():
@@ -137,6 +147,9 @@ def on_startup():
     with engine.begin() as conn:
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS theme VARCHAR(8) NOT NULL DEFAULT 'system'"
+        ))
+        conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS accent VARCHAR(16) NOT NULL DEFAULT 'orange'"
         ))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(32)"))
@@ -276,6 +289,7 @@ def profile_page(request: Request, db: Session = Depends(get_db)):
             "request": request,
             "user": user,
             "themes": THEMES,
+            "accents": ACCENTS,
             "channels": notifier.CHANNELS.values(),
             "user_channels": notifier.user_channels(user),
             "telegram_link": _telegram_link(user),
@@ -284,13 +298,20 @@ def profile_page(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/profile/theme")
-def profile_theme(request: Request, theme: str = Form(...), db: Session = Depends(get_db)):
+def profile_theme(
+    request: Request,
+    theme: str = Form(...),
+    accent: str = Form("orange"),
+    db: Session = Depends(get_db),
+):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     if theme in THEMES:
         user.theme = theme
-        db.commit()
+    if accent in ACCENTS:
+        user.accent = accent
+    db.commit()
     return RedirectResponse("/profile?msg=theme_updated", status_code=303)
 
 

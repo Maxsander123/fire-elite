@@ -13,6 +13,16 @@
         {% endfor %}
       </select>
     </label>
+    <fieldset class="full accent-picker">
+      <legend>Akzentfarbe</legend>
+      {% for value, (label, swatch) in accents.items() %}
+      <label class="accent-option">
+        <input type="radio" name="accent" value="{{ value }}"{% if (user.accent or "orange") == value %} checked{% endif %}>
+        <span class="accent-swatch" style="background: {{ swatch }}"></span>
+        {{ label }}
+      </label>
+      {% endfor %}
+    </fieldset>
     <div class="full actions">
       <button type="submit" class="btn">Speichern</button>
     </div>

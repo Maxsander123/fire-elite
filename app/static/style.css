@@ -8,8 +8,8 @@
   --border-hover: #363c47;
   --text: #e6e8eb;
   --text-muted: #8b909c;
-  --accent: #e0512f;
-  --accent-hover: #c94324;
+  --accent: var(--accent-d);
+  --accent-hover: var(--accent-d-hover);
   --good: #3fb950;
   --bad: #f85149;
   --good-bg: rgba(63,185,80,0.15);
@@ -26,8 +26,8 @@
     --border-hover: #c6cad1;
     --text: #1d2026;
     --text-muted: #5f6570;
-    --accent: #c9431f;
-    --accent-hover: #a83618;
+    --accent: var(--accent-l);
+    --accent-hover: var(--accent-l-hover);
     --good: #1a7f37;
     --bad: #cf222e;
     --good-bg: rgba(26,127,55,0.12);
@@ -42,12 +42,47 @@
   --border-hover: #c6cad1;
   --text: #1d2026;
   --text-muted: #5f6570;
-  --accent: #c9431f;
-  --accent-hover: #a83618;
+  --accent: var(--accent-l);
+  --accent-hover: var(--accent-l-hover);
   --good: #1a7f37;
   --bad: #cf222e;
   --good-bg: rgba(26,127,55,0.12);
   --bad-bg: rgba(207,34,46,0.12);
+}
+
+/* Akzentfarbe (Profil → Darstellung), data-accent am <html>.
+   Je Farbe eine Variante für Dunkel (-d) und Hell (-l), beide mit mind. 4.5:1
+   Kontrast als Linkfarbe auf dem Hintergrund; --accent-heat färbt die Kalender-
+   Heatmap und die Balkendiagramme. Ohne data-accent gilt Orange. */
+:root {
+  --accent-d: #e0512f; --accent-d-hover: #c94324;
+  --accent-l: #c9431f; --accent-l-hover: #a83618;
+  --accent-heat: #e0512f;
+}
+:root[data-accent="rot"] {
+  --accent-d: #e5484d; --accent-d-hover: #cc3a3f;
+  --accent-l: #c62828; --accent-l-hover: #a31f1f;
+  --accent-heat: #e5484d;
+}
+:root[data-accent="blau"] {
+  --accent-d: #3b82f6; --accent-d-hover: #2563eb;
+  --accent-l: #1863d6; --accent-l-hover: #1450b0;
+  --accent-heat: #3b82f6;
+}
+:root[data-accent="gruen"] {
+  --accent-d: #2ea043; --accent-d-hover: #238636;
+  --accent-l: #1a7f37; --accent-l-hover: #116329;
+  --accent-heat: #2ea043;
+}
+:root[data-accent="petrol"] {
+  --accent-d: #1b9aaa; --accent-d-hover: #16808d;
+  --accent-l: #0e7c86; --accent-l-hover: #0b6770;
+  --accent-heat: #1b9aaa;
+}
+:root[data-accent="lila"] {
+  --accent-d: #a371f7; --accent-d-hover: #8957e5;
+  --accent-l: #8250df; --accent-l-hover: #6639ba;
+  --accent-heat: #a371f7;
 }
 
 * { box-sizing: border-box; }
@@ -210,6 +245,19 @@ code {
 
 .checkbox { flex-direction: row; align-items: center; gap: 0.5rem; }
 .checkbox input { width: auto; }
+
+/* Profil: Auswahl der Akzentfarbe */
+.accent-picker { border: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.accent-picker legend { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.4rem; padding: 0; }
+.accent-option {
+  display: flex; flex-direction: row; align-items: center; gap: 0.45rem;
+  padding: 0.4rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: pointer; margin: 0;
+}
+.accent-option:hover { border-color: var(--border-hover); }
+.accent-option input { width: auto; margin: 0; accent-color: var(--accent); }
+.accent-option:has(input:checked) { border-color: var(--accent); }
+.accent-swatch { width: 1rem; height: 1rem; border-radius: 50%; display: inline-block; }
 
 /* Kaskadierend ausgegraute Felder (z.B. Funktion wenn nicht eingesetzt) -
    bewusst nicht disabled, damit der Wert trotzdem mit abgeschickt wird */
@@ -390,10 +438,10 @@ code {
 .cal-heatmap td.cal-out {
   background: repeating-linear-gradient(45deg, var(--border), var(--border) 2px, transparent 2px, transparent 5px);
 }
-.cal-heatmap td.cal-l1 { background: rgba(224,81,47,0.30); color: var(--text); }
-.cal-heatmap td.cal-l2 { background: rgba(224,81,47,0.50); color: var(--text); }
-.cal-heatmap td.cal-l3 { background: rgba(224,81,47,0.75); color: #fff; }
-.cal-heatmap td.cal-l4 { background: #e0512f; color: #fff; font-weight: 600; }
+.cal-heatmap td.cal-l1 { background: color-mix(in srgb, var(--accent-heat) 30%, transparent); color: var(--text); }
+.cal-heatmap td.cal-l2 { background: color-mix(in srgb, var(--accent-heat) 50%, transparent); color: var(--text); }
+.cal-heatmap td.cal-l3 { background: color-mix(in srgb, var(--accent-heat) 75%, transparent); color: #fff; }
+.cal-heatmap td.cal-l4 { background: var(--accent-heat); color: #fff; font-weight: 600; }
 .calendar-card { margin-bottom: 1.2rem; }
 .zero-days td:last-child { text-align: left; padding-left: 0.8rem; white-space: normal; }
 .stats-section { margin-top: 2rem; }
@@ -415,7 +463,7 @@ details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; marg
     --border-hover: #c6cad1;
     --text: #1d2026;
     --text-muted: #5f6570;
-    --accent: #c9431f;
+    --accent: var(--accent-l);
     --good: #1a7f37;
     --bad: #cf222e;
     --good-bg: rgba(26,127,55,0.12);
