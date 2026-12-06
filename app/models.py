@@ -34,6 +34,8 @@ class User(Base):
 
     # Farbschema: "system" folgt der Einstellung des Betriebssystems
     theme = Column(String(8), nullable=False, default="system", server_default="system")
+    # Akzentfarbe (Buttons, Links, Diagramme), siehe ACCENTS in main.py
+    accent = Column(String(16), nullable=False, default="orange", server_default="orange")
 
     # Handynummer im internationalen Format (+491701234567)
     phone = Column(String(20), nullable=True)

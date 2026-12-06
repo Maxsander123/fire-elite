@@ -3,6 +3,11 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.13 (2026-12-06)
+- Akzentfarbe wählbar: im Profil unter „Darstellung“ neben Hell/Dunkel gibt es Orange (Standard), Rot, Blau, Grün, Petrol und Lila (Issue #30)
+- Jede Farbe ist für Hell und Dunkel getrennt abgestimmt, damit Links und Buttons gut lesbar bleiben
+- Kalender-Heatmap, Balkendiagramme und das erste Tortenstück in den Statistiken folgen der gewählten Farbe, auch im PDF-Export
+
 ## 1.12 (2026-12-06)
 - „Als PDF exportieren“ auf Statistiken, Dashboard, Einsatzliste und Einsatzdetail (Issue #26)
 - Der Button öffnet den Druckdialog mit eigenem Druck-Layout: helles Papier, ohne Menü und Buttons, gewählter Zeitraum im Kopf, dort „Als PDF speichern“ wählen

@@ -5,6 +5,8 @@
   var TEXT = css.getPropertyValue("--text").trim();
   var MUTED = css.getPropertyValue("--text-muted").trim();
   var GRID = css.getPropertyValue("--border").trim();
+  // Akzentfarbe aus dem Profil (Balken, erstes Tortenstück)
+  var ACCENT = css.getPropertyValue("--accent-heat").trim() || "#e0512f";
 
   // Im Ausdruck/PDF immer helles Papier: dunkle Schrift, helles Gitter
   var PRINT = { text: "#1d2026", muted: "#5f6570", grid: "#d9dce1" };
@@ -29,10 +31,16 @@
     charts.forEach(function (ch) { applyColors(ch, SCREEN); ch.resize(); });
   });
 
-  var PALETTE = [
-    "#e0512f", "#3fb950", "#58a6ff", "#f0b429", "#a371f7",
-    "#f778ba", "#39c5cf", "#ff8c42", "#8b909c", "#6e7681",
-  ];
+  // Tortenfarben: Akzentfarbe zuerst, dann feste Farben. Die feste Farbe, die der
+  // Akzentfarbe ähnelt, fällt weg, damit zwei Stücke nicht gleich aussehen.
+  var BASE = {
+    orange: "#e0512f", gruen: "#3fb950", blau: "#58a6ff", gelb: "#f0b429", lila: "#a371f7",
+    pink: "#f778ba", petrol: "#39c5cf", hellorange: "#ff8c42", grau: "#8b909c", dunkelgrau: "#6e7681",
+  };
+  var accentName = document.documentElement.getAttribute("data-accent") || "orange";
+  var PALETTE = [ACCENT].concat(Object.keys(BASE).filter(function (k) {
+    return k !== accentName && k !== "orange";
+  }).map(function (k) { return BASE[k]; }));
 
   window.pieChart = function (canvasId, items) {
     var el = document.getElementById(canvasId);
@@ -71,7 +79,7 @@
       type: "bar",
       data: {
         labels: items.map(function (i) { return i.label; }),
-        datasets: [{ data: items.map(function (i) { return i.count; }), backgroundColor: "#e0512f" }],
+        datasets: [{ data: items.map(function (i) { return i.count; }), backgroundColor: ACCENT }],
       },
       options: {
         maintainAspectRatio: false,
