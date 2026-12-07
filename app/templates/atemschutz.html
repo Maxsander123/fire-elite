@@ -48,7 +48,7 @@
   <h2>Einträge <span class="count">{{ eintraege|length }}</span>
     {% if user.role.value == "admin" %}<a class="btn btn-sm no-print" href="/personalakte#atemschutz">+ Neuer Eintrag in der Personalakte</a>{% endif %}</h2>
   <p class="muted small no-print">G26, UVV, Belastungsübungen, Einsatzübungen und Fortbildungen trägst du in der
-    Personalakte ein. Realeinsätze kommen automatisch aus den Einsätzen (Funktion AGT, angeschnauft).</p>
+    Personalakte ein. Realeinsätze und Übungen kommen automatisch aus den Einsätzen und Übungen (Funktion AGT, angeschnauft).</p>
   <div class="table-wrap">
   <table class="data-table">
     <thead><tr><th>Datum</th><th>Art</th><th>Ort</th><th>Gerät</th><th>Dauer</th><th>Bemerkung</th>
@@ -57,7 +57,7 @@
     {% for e in eintraege %}
       <tr>
         <td>{{ fmt(e.datum) }}</td>
-        <td>{% if e.einsatz_id %}<a href="/einsaetze/{{ e.einsatz_id }}">{{ e.art_label }} #{{ e.einsatz_nummer }}</a>{% else %}{{ e.art_label }}{% endif %}
+        <td>{% if e.einsatz_id %}<a href="/einsaetze/{{ e.einsatz_id }}">{{ e.art_label }} #{{ e.einsatz_nummer }}</a>{% elif e.uebung_id %}<a href="/uebungen/{{ e.uebung_id }}">{{ e.art_label }} (Übung)</a>{% else %}{{ e.art_label }}{% endif %}
           {% if e.gueltig_bis %}<div class="muted small">gültig bis {{ fmt(e.gueltig_bis) }}</div>{% endif %}</td>
         <td>{{ e.ort or "—" }}</td>
         <td>{{ e.geraet or "—" }}</td>

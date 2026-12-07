@@ -502,16 +502,90 @@ def format_duration(seconds: float) -> str:
     return f"{h} h {m:02d} min" if h else f"{m} min"
 
 
-def get_extended_stats(db: Session, start, end) -> dict:
-    """Erweiterte Auswertungen für die Seite „Statistiken“ (Issue #26).
-    Ein Einsatz zählt immer zu dem Tag/der Stunde, an dem er begonnen hat
-    (Ortszeit Europe/Berlin)."""
-    q = db.query(models.Einsatz)
+STAT_QUELLEN = {
+    "einsaetze": "Einsätze",
+    "uebungen": "Übungen",
+    "gesamt": "Gesamt",
+}
+
+
+class _StatRow:
+    """Einheitliche Sicht auf Einsätze und Übungen für die Statistik."""
+    __slots__ = ("start", "ende", "art_label", "url", "title")
+
+    def __init__(self, start, ende, art_label, url, title):
+        self.start, self.ende, self.art_label, self.url, self.title = start, ende, art_label, url, title
+
+
+def _in_range(q, model, start, end):
     if start:
-        q = q.filter(models.Einsatz.start >= start)
+        q = q.filter(model.start >= start)
     if end:
-        q = q.filter(models.Einsatz.start < end)
-    rows = q.order_by(models.Einsatz.start).all()
+        q = q.filter(model.start < end)
+    return q
+
+
+def stat_rows(db: Session, start, end, quelle="einsaetze"):
+    rows = []
+    if quelle in ("einsaetze", "gesamt"):
+        for r in _in_range(db.query(models.Einsatz), models.Einsatz, start, end).all():
+            rows.append(_StatRow(r.start, r.ende, r.art.value, f"/einsaetze/{r.id}", f"Nr. {r.nummer}"))
+    if quelle in ("uebungen", "gesamt"):
+        for r in _in_range(db.query(models.Uebung), models.Uebung, start, end).all():
+            title = r.thema if len(r.thema) <= 30 else r.thema[:29] + "…"
+            rows.append(_StatRow(r.start, r.ende, r.art_label, f"/uebungen/{r.id}", title))
+    rows.sort(key=lambda r: r.start)
+    return rows
+
+
+def dienst_summary(db: Session, start, end) -> dict:
+    """Einsätze und Übungen nebeneinander (Issue #42): Anzahl, Stunden,
+    Atemschutzminuten und Stunden je Monat."""
+    einsaetze = _in_range(db.query(models.Einsatz), models.Einsatz, start, end).all()
+    uebungen = _in_range(db.query(models.Uebung), models.Uebung, start, end).all()
+
+    def hours(rows):
+        return round(sum((r.ende - r.start).total_seconds() for r in rows) / 3600, 1)
+
+    def agt(rows):
+        return sum(r.agt_dauer_min or 0 for r in rows if r.angeschnauft)
+
+    per_month = {}
+    for kind, rows in (("einsaetze", einsaetze), ("uebungen", uebungen)):
+        for r in rows:
+            key = r.start.astimezone(BERLIN).strftime("%Y-%m")
+            per_month.setdefault(key, {"einsaetze": 0.0, "uebungen": 0.0})
+            per_month[key][kind] += (r.ende - r.start).total_seconds() / 3600
+    months = []
+    if per_month:
+        first, last = min(per_month), max(per_month)
+        y, m = int(first[:4]), int(first[5:])
+        while f"{y:04d}-{m:02d}" <= last:
+            key = f"{y:04d}-{m:02d}"
+            v = per_month.get(key, {"einsaetze": 0.0, "uebungen": 0.0})
+            months.append({"label": f"{MONTH_SHORT[m - 1]} {y % 100:02d}",
+                           "einsaetze": round(v["einsaetze"], 1), "uebungen": round(v["uebungen"], 1)})
+            m += 1
+            if m > 12:
+                y, m = y + 1, 1
+        months = months[-36:]  # höchstens drei Jahre, sonst wird das Diagramm unlesbar
+    return {
+        "einsaetze": len(einsaetze),
+        "uebungen": len(uebungen),
+        "einsatz_stunden": hours(einsaetze),
+        "uebung_stunden": hours(uebungen),
+        "gesamt_stunden": round(hours(einsaetze) + hours(uebungen), 1),
+        "agt_einsatz_min": agt(einsaetze),
+        "agt_uebung_min": agt(uebungen),
+        "per_month": months,
+    }
+
+
+def get_extended_stats(db: Session, start, end, quelle: str = "einsaetze") -> dict:
+    """Erweiterte Auswertungen für die Seite „Statistiken“ (Issue #26), seit
+    Issue #42 wahlweise für Einsätze, Übungen oder beides. Ein Eintrag zählt
+    immer zu dem Tag/der Stunde, an dem er begonnen hat (Ortszeit Europe/Berlin)."""
+    rows = stat_rows(db, start, end, quelle)
 
     local = [(r, r.start.astimezone(BERLIN)) for r in rows]
     count = len(rows)
@@ -595,9 +669,9 @@ def get_extended_stats(db: Session, start, end) -> dict:
             "avg": format_duration(sum(secs) / n),
             "median": format_duration(median),
             "longest": format_duration(longest[0]),
-            "longest_einsatz": {"id": longest[1].id, "nummer": longest[1].nummer},
+            "longest_einsatz": {"url": longest[1].url, "title": longest[1].title},
             "shortest": format_duration(shortest[0]),
-            "shortest_einsatz": {"id": shortest[1].id, "nummer": shortest[1].nummer},
+            "shortest_einsatz": {"url": shortest[1].url, "title": shortest[1].title},
         }
     bucket_counter = Counter()
     for s in secs:
@@ -610,7 +684,7 @@ def get_extended_stats(db: Session, start, end) -> dict:
 
     art_secs = {}
     for s, r in durations:
-        art_secs.setdefault(r.art.value, []).append(s)
+        art_secs.setdefault(r.art_label, []).append(s)
     avg_duration_by_art = sorted(
         (
             {"label": a, "count": round(sum(v) / len(v) / 60), "einsaetze": len(v)}

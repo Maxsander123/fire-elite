@@ -607,3 +607,9 @@ h2.head-row .btn, #stammdaten > h2 .btn, #eintraege > h2 .btn { margin-left: aut
 @media print {
   .akte-kopf { break-inside: avoid; }
 }
+
+/* Statistik: Einsätze / Übungen / Gesamt (Issue #42) */
+.quelle-switch { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin: 1.6rem 0 0.4rem; }
+.quelle-switch a { padding: 0.35rem 0.9rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text); }
+.quelle-switch a:hover { text-decoration: none; border-color: var(--accent); }
+.quelle-switch a.active { background: var(--accent); border-color: var(--accent); color: #fff; }

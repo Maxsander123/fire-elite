@@ -94,6 +94,9 @@ MESSAGES = {
     "tenant_delete_confirm": "Nicht gelöscht: Zur Bestätigung muss der Name des Mandanten genau eingetippt werden.",
     "password_reset": "Passwort wurde zurückgesetzt.",
     "password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+    "uebung_created": "Übung wurde angelegt.",
+    "uebung_updated": "Übung wurde gespeichert.",
+    "uebung_deleted": "Übung wurde gelöscht.",
     "akte_saved": "Personalakte wurde gespeichert.",
     "foto_saved": "Foto wurde gespeichert.",
     "foto_typ": "Foto nicht gespeichert: erlaubt sind JPG, PNG, GIF und WebP.",
@@ -726,23 +729,38 @@ def dashboard(
     )
 
 
+STAT_WORTE = {
+    "einsaetze": {"sg": "Einsatz", "pl": "Einsätze", "dat": "Einsätzen", "dauer": "Einsatzdauer",
+                  "art": "Einsatzart", "lang": "längster Einsatz", "kurz": "kürzester Einsatz"},
+    "uebungen": {"sg": "Übung", "pl": "Übungen", "dat": "Übungen", "dauer": "Übungsdauer",
+                 "art": "Übungsart", "lang": "längste Übung", "kurz": "kürzeste Übung"},
+    "gesamt": {"sg": "Dienst", "pl": "Dienste", "dat": "Diensten", "dauer": "Dauer",
+               "art": "Art", "lang": "längster Dienst", "kurz": "kürzester Dienst"},
+}
+
+
 @app.get("/statistiken", response_class=HTMLResponse)
 def statistiken(
     request: Request,
     preset: str = "all",
     from_date: str = Query(None, alias="from"),
     to_date: str = Query(None, alias="to"),
+    quelle: str = "einsaetze",
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
 
+    if quelle not in crud.STAT_QUELLEN:
+        quelle = "einsaetze"
     start, end = crud.resolve_range(preset, from_date, to_date)
-    stats = crud.get_extended_stats(db, start, end)
+    stats = crud.get_extended_stats(db, start, end, quelle)
+    dienst = crud.dienst_summary(db, start, end)
     charts = {k: stats[k] for k in (
         "by_weekday", "by_month", "by_year", "by_hour", "by_duration", "avg_duration_by_art",
     )}
+    charts["dienst_per_month"] = dienst["per_month"]
     charts_json = json.dumps(charts).replace("</", "<\\/")
 
     return templates.TemplateResponse(
@@ -751,6 +769,10 @@ def statistiken(
             "request": request,
             "user": user,
             "stats": stats,
+            "dienst": dienst,
+            "quelle": quelle,
+            "quellen": crud.STAT_QUELLEN,
+            "W": STAT_WORTE[quelle],
             "charts_json": charts_json,
             "preset": preset,
             "from_date": from_date or "",
@@ -1154,6 +1176,213 @@ def geocode_search(request: Request, q: str = "", db: Session = Depends(get_db))
     if not result:
         return JSONResponse({"error": "Adresse nicht gefunden. Setz die Stecknadel einfach von Hand."}, status_code=404)
     return result
+
+
+# ------------------------------------------------------- Übungen (#42) --
+
+def _uebung_or_404(db: Session, uebung_id: int):
+    u = db.query(models.Uebung).filter(models.Uebung.id == uebung_id).first()
+    if not u:
+        raise HTTPException(404, "Nicht gefunden")
+    return u
+
+
+def _uebung_form_context(request: Request, user, uebung=None):
+    return {
+        "request": request,
+        "user": user,
+        "uebung": uebung,
+        "arten": models.UEBUNG_ARTEN,
+        "funktion_options": [f for f in models.Funktion if f != models.Funktion.in_bereitstellung],
+        "agt_options": list(models.AgtGeraet),
+    }
+
+
+def _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung):
+    u.start = _parse_local_dt(start)
+    u.ende = max(_parse_local_dt(ende), u.start)
+    u.thema = thema.strip()[:255] or "Übung"
+    u.art = art if art in models.UEBUNG_ARTEN else "sonstiges"
+    u.ort = ort.strip()[:255] or None
+    u.funktion = models.Funktion(funktion) if funktion in {f.value for f in models.Funktion} else None
+    u.angeschnauft = bool(angeschnauft)
+    u.agt = models.AgtGeraet(agt) if u.angeschnauft and agt in {g.value for g in models.AgtGeraet} else None
+    u.agt_dauer_min = _parse_minutes(agt_dauer_min) if u.angeschnauft else None
+    u.bemerkung = bemerkung.strip() or None
+
+
+@app.get("/uebungen", response_class=HTMLResponse)
+def uebungen_list(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = db.query(models.Uebung).order_by(models.Uebung.start.desc()).all()
+    stunden = round(sum((u.ende - u.start).total_seconds() for u in rows) / 3600, 1)
+    return templates.TemplateResponse(
+        "uebungen_list.html", {"request": request, "user": user, "uebungen": rows, "stunden": stunden}
+    )
+
+
+@app.get("/uebungen/export.csv")
+def uebungen_export_csv(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = db.query(models.Uebung).order_by(models.Uebung.start).all()
+    filename = f"uebungen-{datetime.now(crud.BERLIN):%Y-%m-%d}.csv"
+    return Response(
+        content=csv_import.export_uebungen_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/uebungen/new", response_class=HTMLResponse)
+def uebung_new_form(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    return templates.TemplateResponse("uebung_form.html", _uebung_form_context(request, user))
+
+
+@app.post("/uebungen/new")
+def uebung_new(
+    request: Request,
+    start: str = Form(...),
+    ende: str = Form(...),
+    thema: str = Form(...),
+    art: str = Form("uebungsdienst"),
+    ort: str = Form(""),
+    funktion: str = Form(""),
+    angeschnauft: str = Form(None),
+    agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = models.Uebung()
+    _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung)
+    db.add(u)
+    db.commit()
+    return RedirectResponse(f"/uebungen/{u.id}?msg=uebung_created", status_code=303)
+
+
+@app.get("/uebungen/{uebung_id}", response_class=HTMLResponse)
+def uebung_detail(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    u = _uebung_or_404(db, uebung_id)
+    return templates.TemplateResponse(
+        "uebung_detail.html",
+        {
+            "request": request,
+            "user": user,
+            "uebung": u,
+            "bilder": pictures.list_pictures(u),
+            "bilder_ordner": u.bilder_ordner or pictures.folder_for(u),
+        },
+    )
+
+
+@app.get("/uebungen/{uebung_id}/edit", response_class=HTMLResponse)
+def uebung_edit_form(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    return templates.TemplateResponse(
+        "uebung_form.html", _uebung_form_context(request, user, _uebung_or_404(db, uebung_id))
+    )
+
+
+@app.post("/uebungen/{uebung_id}/edit")
+def uebung_edit(
+    uebung_id: int,
+    request: Request,
+    start: str = Form(...),
+    ende: str = Form(...),
+    thema: str = Form(...),
+    art: str = Form("uebungsdienst"),
+    ort: str = Form(""),
+    funktion: str = Form(""),
+    angeschnauft: str = Form(None),
+    agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung)
+    db.commit()
+    return RedirectResponse(f"/uebungen/{u.id}?msg=uebung_updated", status_code=303)
+
+
+@app.post("/uebungen/{uebung_id}/delete")
+def uebung_delete(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    pictures.delete_folder(u)
+    db.delete(u)
+    db.commit()
+    return RedirectResponse("/uebungen?msg=uebung_deleted", status_code=303)
+
+
+@app.get("/uebungen/{uebung_id}/bilder/{filename}")
+def uebung_bild(uebung_id: int, filename: str, request: Request, download: int = 0,
+                db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    u = _uebung_or_404(db, uebung_id)
+    try:
+        path = pictures.picture_path(u, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return FileResponse(path, filename=path.name if download else None,
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/uebungen/{uebung_id}/bilder")
+def uebung_bilder_upload(uebung_id: int, request: Request,
+                         files: List[UploadFile] = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    skipped = False
+    for f in files:
+        if f.filename and not pictures.save_picture(db, u, f):
+            skipped = True
+    msg = "bilder_typ" if skipped else "bilder_saved"
+    return RedirectResponse(f"/uebungen/{u.id}?msg={msg}#bilder", status_code=303)
+
+
+@app.post("/uebungen/{uebung_id}/bilder/{filename}/delete")
+def uebung_bild_delete(uebung_id: int, filename: str, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    try:
+        pictures.delete_picture(u, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return RedirectResponse(f"/uebungen/{u.id}?msg=bild_deleted#bilder", status_code=303)
 
 
 # ------------------------------------------------ Atemschutzpass (#32) --

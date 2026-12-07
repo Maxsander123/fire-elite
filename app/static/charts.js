@@ -68,6 +68,35 @@
     }));
   };
 
+  // Gestapelte Balken (Issue #42): items = [{label, <key>: Wert, …}], series = [{key, label}]
+  window.stackedBarChart = function (canvasId, items, series, opts) {
+    opts = opts || {};
+    var el = document.getElementById(canvasId);
+    if (!el || !items || !items.length) return;
+    charts.push(new Chart(el, {
+      type: "bar",
+      data: {
+        labels: items.map(function (i) { return i.label; }),
+        datasets: series.map(function (s, n) {
+          return { label: s.label, data: items.map(function (i) { return i[s.key]; }), backgroundColor: PALETTE[n] };
+        }),
+      },
+      options: {
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom", labels: { color: TEXT, boxWidth: 12, font: { size: 11 } } },
+          tooltip: opts.unit ? {
+            callbacks: { label: function (ctx) { return ctx.dataset.label + ": " + ctx.formattedValue + " " + opts.unit; } },
+          } : {},
+        },
+        scales: {
+          x: { stacked: true, ticks: { color: MUTED }, grid: { color: GRID } },
+          y: { stacked: true, beginAtZero: true, ticks: { color: MUTED }, grid: { color: GRID } },
+        },
+      },
+    }));
+  };
+
   // opts.unit: Einheit im Tooltip (z.B. "min"), opts.horizontal: Balken quer
   window.barChart = function (canvasId, items, opts) {
     opts = opts || {};

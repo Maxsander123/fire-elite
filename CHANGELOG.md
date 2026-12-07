@@ -3,6 +3,15 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.20 (2026-12-07)
+- Neues Menü „Übungen“ mit eigener Liste, getrennt von den Einsätzen: Thema, Beginn, Ende, Art (Übungsdienst, Atemschutzübung, Einsatzübung, Sonderdienst, Sonstiges), Ort, Funktion, Atemschutz und Bemerkung (Issue #42)
+- Fotos zur Übung wie beim Einsatz, gespeichert im Bildordner des Mandanten unter uebungen/
+- Eine Übung mit Funktion AGT und „angeschnauft“ zählt im Atemschutzpass automatisch als Einsatzübung
+- Statistiken: oben Dienststunden für Einsätze, Übungen und gesamt, Zeit unter Atemschutz und ein Diagramm der Stunden je Monat
+- Statistiken: Umschalter Einsätze / Übungen / Gesamt für alle Auswertungen darunter
+- Übungen lassen sich als CSV und PDF exportieren
+- Das Menü „+ Neu“ ist entfallen, weil Einsatz, Übung, CSV-Import und Fahrzeug direkt auf ihren Seiten angelegt werden; die Leiste wird dadurch kürzer
+
 ## 1.19 (2026-12-07)
 - Neues Menü „Personalakte“ mit Foto, Name, Geburtsdatum, Feuerwehr und Eintritt, Dienstjahre und nächstes Jubiläum (10, 25, 40 Jahre) stehen oben (Issue #41)
 - Lehrgänge und Qualifikationen mit Vorschlagsliste, Datum, Ort, Bemerkung und optionalem Nachweis als Foto oder PDF

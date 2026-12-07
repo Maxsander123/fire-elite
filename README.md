@@ -36,6 +36,8 @@ deinem eigenen Server, die Daten bleiben bei dir.
   Download und Wiederherstellung direkt in der Weboberfläche.
 - **Einsatzkarte**: Adresse am Einsatz, Suche über OpenStreetMap und verschiebbare
   Stecknadel, Karte im Einsatzdetail und im PDF. Menü „Karte“ zeigt alle Einsätze auf einen Blick.
+- **Übungen**: eigene Liste mit Fotos, AGT-Übungen zählen im Atemschutzpass, Statistik
+  für Einsätze, Übungen und gesamt.
 - **Personalakte**: Foto, Lehrgänge mit Nachweisen, Führerscheine mit Ablauf-Erinnerung,
   Beförderungen, Funktionen und Ehrungen; speist den Atemschutzpass.
 - **Update-Hinweis**: „Über Elite“ zeigt alle Versionen mit Commits und meldet, wenn eine

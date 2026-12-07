@@ -208,3 +208,28 @@ def export_csv(rows) -> str:
         ])
     # BOM, damit Excel Umlaute richtig erkennt; der Import liest utf-8-sig
     return "\ufeff" + out.getvalue()
+
+
+UEBUNGEN_HEADER = ["start", "ende", "thema", "art", "ort", "funktion", "angeschnauft",
+                   "agt", "agt_dauer_min", "bemerkung"]
+
+
+def export_uebungen_csv(rows) -> str:
+    """Alle Übungen (Issue #42) als CSV, Zeitstempel in Ortszeit mit Zeitzone."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(UEBUNGEN_HEADER)
+    for r in rows:
+        writer.writerow([
+            r.start.astimezone(crud.BERLIN).isoformat(),
+            r.ende.astimezone(crud.BERLIN).isoformat(),
+            r.thema,
+            r.art_label,
+            r.ort or "",
+            r.funktion.value if r.funktion else "",
+            "true" if r.angeschnauft else "false",
+            r.agt.value if r.agt else "",
+            r.agt_dauer_min or "",
+            r.bemerkung or "",
+        ])
+    return "﻿" + out.getvalue()
