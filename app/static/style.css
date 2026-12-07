@@ -606,6 +606,11 @@ h2.head-row .btn, #stammdaten > h2 .btn, #eintraege > h2 .btn { margin-left: aut
 .akte-funktionen .badge { background: var(--border); color: var(--text); text-transform: none; font-size: 0.8rem; }
 .akte-jubilaeum { margin-top: 0.4rem; color: var(--text-muted); }
 .akte-edit { margin-top: 0.8rem; }
+/* Hinzufügen-Aktionen als Button wie „+ Neuer Einsatz“ (1.25) */
+details.akte-edit > summary.btn { list-style: none; color: white; margin: 0; user-select: none; }
+details.akte-edit > summary.btn::-webkit-details-marker { display: none; }
+details.akte-edit[open] > summary.btn { background: var(--border); color: var(--text); margin-bottom: 0.8rem; }
+details.akte-edit[open] > summary.btn:hover { background: var(--border-hover); }
 .akte-foto-form { display: flex; gap: 0.8rem; align-items: flex-end; flex-wrap: wrap; margin: 0.8rem 0 0.4rem; }
 .check-inline { display: inline-flex; gap: 0.4rem; align-items: center; border: 0; background: none; padding: 0; }
 .check-inline .ampel-dot { margin-top: 0; width: 0.7rem; height: 0.7rem; }

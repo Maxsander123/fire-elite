@@ -46,7 +46,7 @@
 <!-- ============ EINTRÄGE ============ -->
 <section id="eintraege" class="panel full-panel">
   <h2>Einträge <span class="count">{{ eintraege|length }}</span>
-    {% if user.role.value == "admin" %}<a class="btn btn-sm no-print" href="/personalakte#atemschutz">+ Neuer Eintrag in der Personalakte</a>{% endif %}</h2>
+    {% if user.role.value == "admin" %}<a class="btn no-print" href="/personalakte#atemschutz">+ Neuer Eintrag in der Personalakte</a>{% endif %}</h2>
   <p class="muted small no-print">G26, UVV, Belastungsübungen, Einsatzübungen und Fortbildungen trägst du in der
     Personalakte ein. Realeinsätze und Übungen kommen automatisch aus den Einsätzen und Übungen (Funktion AGT, angeschnauft).</p>
   <div class="table-wrap">

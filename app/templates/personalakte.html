@@ -68,7 +68,7 @@
 
   {% if admin %}
   <details class="akte-edit no-print">
-    <summary>Stammdaten und Foto bearbeiten</summary>
+    <summary class="btn">Stammdaten und Foto bearbeiten</summary>
     <form method="post" action="/personalakte/stammdaten" class="form-grid">
       <label>Name
         <input type="text" name="name" value="{{ akte.name or '' }}">
@@ -125,7 +125,7 @@
   </div>
   {% if admin %}
   <details class="akte-edit no-print">
-    <summary>+ Lehrgang eintragen</summary>
+    <summary class="btn">+ Lehrgang eintragen</summary>
     <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid">
       <input type="hidden" name="bereich" value="lehrgang">
       <label>Lehrgang
@@ -179,7 +179,7 @@
   </div>
   {% if admin %}
   <details class="akte-edit no-print">
-    <summary>+ Führerschein eintragen</summary>
+    <summary class="btn">+ Führerschein eintragen</summary>
     <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid" id="fs-form">
       <input type="hidden" name="bereich" value="fuehrerschein">
       <label>Klasse
@@ -240,7 +240,7 @@
     und „angeschnauft“ zählt automatisch im Atemschutzpass.</p>
   {% if admin %}
   <details class="akte-edit no-print">
-    <summary>+ Nachweis eintragen (G26, UVV, Belastungsübung, …)</summary>
+    <summary class="btn">+ Nachweis eintragen (G26, UVV, Belastungsübung, …)</summary>
     <form method="post" action="/personalakte/atemschutz/new" class="form-grid">
       <label>Art
         <select name="art" id="f-art" required>
@@ -301,7 +301,7 @@
   </div>
   {% if admin %}
   <details class="akte-edit no-print">
-    <summary>+ Verpflichtung, Beförderung, Bestellung oder Auszeichnung eintragen</summary>
+    <summary class="btn">+ Verpflichtung, Beförderung, Bestellung oder Auszeichnung eintragen</summary>
     <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid">
       <label>Art
         <select name="bereich" id="lb-bereich">
