@@ -3,6 +3,11 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.23 (2026-12-07)
+- README neu gestaltet: Logo, Kurzbeschreibung und Links oben, Abschnitt „Warum Fire Elite?“, Funktionen als Übersichtstabelle
+- Screenshots von Dashboard, Statistiken, Jahresrückblick, Einsätzen, Übungen, Personalakte und Atemschutzpass, hell, dunkel und auf dem Handy, alle mit erfundenen Demodaten
+- Neuer Abschnitt „Wer steckt hinter Fire Elite?“ mit der Geschichte von der Tabelle über MariaDB, Grafana und PostgreSQL bis zu Fire Elite
+
 ## 1.22 (2026-12-07)
 - Alle 16 Bundesländer in den Einstellungen wählbar: Die Personalakte schlägt Dienstgrade und Funktionen der Freiwilligen Feuerwehr jetzt für jedes Land vor, nicht nur für Rheinland-Pfalz und Baden-Württemberg (Issue #47)
 - Dienstgrade nach den Landesverordnungen, jeweils in männlicher und weiblicher Form, z.B. Unterbrandmeister in NRW, Erster Hauptfeuerwehrmann in Brandenburg und Niedersachsen, Gemeindebrandmeister in Mecklenburg-Vorpommern
