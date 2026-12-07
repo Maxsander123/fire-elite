@@ -3,6 +3,16 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.19 (2026-12-07)
+- Neues Menü „Personalakte“ mit Foto, Name, Geburtsdatum, Feuerwehr und Eintritt, Dienstjahre und nächstes Jubiläum (10, 25, 40 Jahre) stehen oben (Issue #41)
+- Lehrgänge und Qualifikationen mit Vorschlagsliste, Datum, Ort, Bemerkung und optionalem Nachweis als Foto oder PDF
+- Führerscheine mit Klasse, Erwerb und Ablaufdatum; C- und D-Klassen bekommen 5 Jahre vorgeschlagen, Ampel und Erinnerung 3 Monate vorher und beim Ablauf
+- Laufbahn: Verpflichtung, Beförderungen, Bestellungen (Funktion von–bis) sowie Auszeichnungen und Ehrungen; aktueller Dienstgrad und laufende Funktionen stehen oben in der Akte
+- Bundesland in den Einstellungen wählbar (Rheinland-Pfalz, Baden-Württemberg), danach richten sich die vorgeschlagenen Dienstgrade und Funktionen; freier Text geht immer
+- G26, UVV, Belastungsübung, Einsatzübung und Fortbildung werden jetzt in der Personalakte eingetragen, der Atemschutzpass zeigt sie nur noch an und verweist für neue Einträge auf die Akte
+- Name, Geburtsdatum, Feuerwehr und die Lehrgänge AGT und CSA wurden automatisch aus dem Atemschutzpass in die Personalakte übernommen; der Pass liest AGT und CSA aus den Lehrgängen
+- Foto und Nachweise liegen im Bildordner des Mandanten und sind in der Sicherung und im Bilder-Download enthalten; die Akte lässt sich als PDF exportieren
+
 ## 1.18 (2026-12-07)
 - Neues Menü „Karte“: alle Einsätze mit Position auf einer OpenStreetMap-Karte, farbig nach Einsatzart, nahe Einsätze werden gruppiert (Issue #40)
 - Klick auf einen Punkt zeigt Nummer, Datum, Art und Stichwort mit Link zum Einsatz

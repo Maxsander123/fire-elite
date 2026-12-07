@@ -11,6 +11,24 @@
 </div>
 
 <!-- ============ ZEITPLAN ============ -->
+<section id="bundesland" class="panel full-panel">
+  <h2>Bundesland</h2>
+  <p class="muted">Bestimmt, welche Dienstgrade und Funktionen die Personalakte vorschlägt.</p>
+  <form method="post" action="/settings/bundesland" class="form-grid">
+    <label>Bundesland
+      <select name="bundesland">
+        <option value="">— nicht gewählt (alle Vorschläge) —</option>
+        {% for code, name in bundeslaender.items() %}
+        <option value="{{ code }}" {{ "selected" if settings.bundesland == code }}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn">Bundesland speichern</button>
+    </div>
+  </form>
+</section>
+
 <section id="zeitplan" class="panel full-panel">
   <h2>Zeitplan</h2>
   <p class="muted">Alle Zeiten in 24h-Format, Zeitzone Europe/Berlin.</p>

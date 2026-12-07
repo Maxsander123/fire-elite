@@ -2,7 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
-from datetime import datetime
+from datetime import date, datetime
 
 import pyotp
 import qrcode
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, joinedload
 from starlette.middleware.sessions import SessionMiddleware
 
 import atemschutz
+import personalakte
 import auth
 import backup
 import crud
@@ -93,7 +94,13 @@ MESSAGES = {
     "tenant_delete_confirm": "Nicht gelöscht: Zur Bestätigung muss der Name des Mandanten genau eingetippt werden.",
     "password_reset": "Passwort wurde zurückgesetzt.",
     "password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
-    "pass_saved": "Passdaten wurden gespeichert.",
+    "akte_saved": "Personalakte wurde gespeichert.",
+    "foto_saved": "Foto wurde gespeichert.",
+    "foto_typ": "Foto nicht gespeichert: erlaubt sind JPG, PNG, GIF und WebP.",
+    "foto_deleted": "Foto wurde entfernt.",
+    "akte_eintrag_invalid": "Eintrag nicht gespeichert: Bezeichnung fehlt.",
+    "nachweis_typ": "Eintrag gespeichert, aber der Nachweis wurde übersprungen: erlaubt sind Fotos und PDF.",
+    "bundesland_ok": "Bundesland wurde gespeichert.",
     "eintrag_saved": "Eintrag wurde gespeichert.",
     "eintrag_deleted": "Eintrag wurde gelöscht.",
     "eintrag_invalid": "Eintrag nicht gespeichert: Art und Datum fehlen, oder bei G26 das Ablaufdatum.",
@@ -238,6 +245,8 @@ def migrate_schema():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_channels VARCHAR(255) NOT NULL DEFAULT ''"
         ))
         _migrate_tenants(conn)
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS bundesland VARCHAR(4)"))
+        personalakte.migrate(conn)
 
 
 def _migrate_tenants(conn):
@@ -1169,6 +1178,8 @@ def atemschutz_page(request: Request, db: Session = Depends(get_db)):
             "request": request,
             "user": user,
             "pass_": p,
+            "akte": personalakte.get_akte(db),
+            "lehrgaenge": atemschutz.lehrgaenge(db),
             "checks": check_list,
             "overall": atemschutz.overall(check_list),
             "eintraege": atemschutz.eintraege(db),
@@ -1181,32 +1192,188 @@ def atemschutz_page(request: Request, db: Session = Depends(get_db)):
     )
 
 
-@app.post("/atemschutz/pass")
-def atemschutz_pass_save(
+# --------------------------------------------------- Personalakte (#41) --
+
+def _akte_redirect(msg: str, anchor: str = ""):
+    return RedirectResponse(f"/personalakte?msg={msg}{'#' + anchor if anchor else ''}", status_code=303)
+
+
+@app.get("/personalakte", response_class=HTMLResponse)
+def personalakte_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    akte = personalakte.get_akte(db)
+    rows = personalakte.eintraege(db)
+    bundesland = crud.get_settings(db).bundesland
+    by = {b: [r for r in rows if r.bereich == b] for b in models.AKTE_BEREICHE}
+    asr = (db.query(models.AtemschutzEintrag)
+           .order_by(models.AtemschutzEintrag.datum.desc(), models.AtemschutzEintrag.id.desc()).all())
+    return templates.TemplateResponse(
+        "personalakte.html",
+        {
+            "request": request,
+            "user": user,
+            "akte": akte,
+            "by": by,
+            "laufbahn_rows": sorted(
+                (r for r in rows if r.bereich in models.LAUFBAHN_BEREICHE),
+                key=lambda r: (r.datum or date.min, r.id), reverse=True),
+            "laufbahn": personalakte.laufbahn(rows),
+            "dienstzeit": personalakte.dienstzeit(akte.eintritt),
+            "fs_status": {r.id: personalakte.fuehrerschein_status(r) for r in by["fuehrerschein"]},
+            "atemschutz_eintraege": asr,
+            "bereiche": models.AKTE_BEREICHE,
+            "arten": models.EINTRAG_ARTEN,
+            "agt_options": list(models.AgtGeraet),
+            "lehrgaenge": personalakte.LEHRGAENGE,
+            "fuehrerscheine": personalakte.FUEHRERSCHEINE,
+            "dienstgrade": personalakte.dienstgrade(bundesland),
+            "funktionen": personalakte.funktionen(bundesland),
+            "auszeichnungen": personalakte.AUSZEICHNUNGEN,
+            "bundesland": personalakte.BUNDESLAENDER.get(bundesland),
+            "ist_agt": personalakte.ist_agt,
+            "ist_csa": personalakte.ist_csa,
+            "today": atemschutz.today(),
+            "fmt": atemschutz.fmt,
+        },
+    )
+
+
+@app.post("/personalakte/stammdaten")
+def personalakte_stammdaten(
     request: Request,
     name: str = Form(""),
     geburtsdatum: str = Form(""),
     feuerwehr: str = Form(""),
-    agt_lehrgang: str = Form(""),
-    csa_lehrgang: str = Form(""),
+    eintritt: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
-    p = atemschutz.get_pass(db)
-    p.name = name.strip() or None
-    p.geburtsdatum = _parse_date(geburtsdatum)
-    p.feuerwehr = feuerwehr.strip() or None
-    p.agt_lehrgang = _parse_date(agt_lehrgang)
-    p.csa_lehrgang = _parse_date(csa_lehrgang)
+    akte = personalakte.get_akte(db)
+    akte.name = name.strip() or None
+    akte.geburtsdatum = _parse_date(geburtsdatum)
+    akte.feuerwehr = feuerwehr.strip() or None
+    akte.eintritt = _parse_date(eintritt)
     db.commit()
-    return RedirectResponse("/atemschutz?msg=pass_saved#stammdaten", status_code=303)
+    return _akte_redirect("akte_saved", "stammdaten")
 
 
-@app.post("/atemschutz/eintraege/new")
-def atemschutz_eintrag_new(
+@app.get("/personalakte/foto")
+def personalakte_foto(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401)
+    try:
+        path = personalakte.foto_path(personalakte.get_akte(db))
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Kein Foto")
+    return FileResponse(path, headers={"Cache-Control": "private, no-cache"})
+
+
+@app.post("/personalakte/foto")
+def personalakte_foto_upload(request: Request, foto: UploadFile = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    akte = personalakte.get_akte(db)
+    if not personalakte.save_foto(akte, foto):
+        return _akte_redirect("foto_typ", "stammdaten")
+    db.commit()
+    return _akte_redirect("foto_saved", "stammdaten")
+
+
+@app.post("/personalakte/foto/delete")
+def personalakte_foto_delete(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    akte = personalakte.get_akte(db)
+    personalakte.delete_foto(akte)
+    db.commit()
+    return _akte_redirect("foto_deleted", "stammdaten")
+
+
+@app.post("/personalakte/eintraege/new")
+def personalakte_eintrag_new(
+    request: Request,
+    bereich: str = Form(...),
+    titel: str = Form(""),
+    datum: str = Form(""),
+    bis: str = Form(""),
+    ort: str = Form(""),
+    bemerkung: str = Form(""),
+    nachweis: UploadFile = File(None),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    anchor = "laufbahn" if bereich in models.LAUFBAHN_BEREICHE else bereich
+    if bereich not in models.AKTE_BEREICHE or not titel.strip():
+        return _akte_redirect("akte_eintrag_invalid", anchor)
+    e = models.AkteEintrag(
+        bereich=bereich,
+        titel=titel.strip()[:255],
+        datum=_parse_date(datum),
+        bis=_parse_date(bis) if bereich in ("fuehrerschein", "bestellung") else None,
+        ort=ort.strip()[:255] or None,
+        bemerkung=bemerkung.strip() or None,
+    )
+    db.add(e)
+    db.commit()
+    msg = "eintrag_saved"
+    if nachweis is not None and nachweis.filename:
+        if personalakte.save_nachweis(e, nachweis):
+            db.commit()
+        else:
+            msg = "nachweis_typ"
+    return _akte_redirect(msg, anchor)
+
+
+def _akte_eintrag(db, eintrag_id: int):
+    e = db.query(models.AkteEintrag).filter(models.AkteEintrag.id == eintrag_id).first()
+    if not e:
+        raise HTTPException(404, "Nicht gefunden")
+    return e
+
+
+@app.get("/personalakte/eintraege/{eintrag_id}/nachweis")
+def personalakte_nachweis(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401)
+    e = _akte_eintrag(db, eintrag_id)
+    try:
+        path = personalakte.nachweis_path(e)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Kein Nachweis")
+    return FileResponse(path, filename=e.nachweis, content_disposition_type="inline",
+                        headers={"Cache-Control": "private, no-cache"})
+
+
+@app.post("/personalakte/eintraege/{eintrag_id}/delete")
+def personalakte_eintrag_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    e = _akte_eintrag(db, eintrag_id)
+    anchor = "laufbahn" if e.bereich in models.LAUFBAHN_BEREICHE else e.bereich
+    personalakte.delete_nachweis(e)
+    db.delete(e)
+    db.commit()
+    return _akte_redirect("eintrag_deleted", anchor)
+
+
+@app.post("/personalakte/atemschutz/new")
+def personalakte_atemschutz_new(
     request: Request,
     art: str = Form(...),
     datum: str = Form(""),
@@ -1224,7 +1391,7 @@ def atemschutz_eintrag_new(
     d = _parse_date(datum)
     bis = _parse_date(gueltig_bis)
     if art not in models.EINTRAG_ARTEN or not d or (art == "g26" and not bis):
-        return RedirectResponse("/atemschutz?msg=eintrag_invalid#neu", status_code=303)
+        return _akte_redirect("eintrag_invalid", "atemschutz")
     db.add(models.AtemschutzEintrag(
         art=art,
         datum=d,
@@ -1235,11 +1402,11 @@ def atemschutz_eintrag_new(
         bemerkung=bemerkung.strip() or None,
     ))
     db.commit()
-    return RedirectResponse("/atemschutz?msg=eintrag_saved#eintraege", status_code=303)
+    return _akte_redirect("eintrag_saved", "atemschutz")
 
 
-@app.post("/atemschutz/eintraege/{eintrag_id}/delete")
-def atemschutz_eintrag_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+@app.post("/personalakte/atemschutz/{eintrag_id}/delete")
+def personalakte_atemschutz_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
@@ -1249,7 +1416,19 @@ def atemschutz_eintrag_delete(eintrag_id: int, request: Request, db: Session = D
         raise HTTPException(404, "Nicht gefunden")
     db.delete(e)
     db.commit()
-    return RedirectResponse("/atemschutz?msg=eintrag_deleted#eintraege", status_code=303)
+    return _akte_redirect("eintrag_deleted", "atemschutz")
+
+
+@app.post("/settings/bundesland")
+def settings_bundesland(request: Request, bundesland: str = Form(""), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    settings = crud.get_settings(db)
+    settings.bundesland = bundesland if bundesland in personalakte.BUNDESLAENDER else None
+    db.commit()
+    return RedirectResponse("/settings?msg=bundesland_ok#bundesland", status_code=303)
 
 
 # ----------------------------------------------------------- Fahrzeuge ----
@@ -1317,6 +1496,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
             "tenant": db.get(models.Tenant, user.tenant_id),
             "weekdays": crud.WEEKDAYS,
             "channels": notifier.CHANNELS.values(),
+            "bundeslaender": personalakte.BUNDESLAENDER,
         },
     )
 

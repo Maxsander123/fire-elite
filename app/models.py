@@ -174,6 +174,8 @@ class Settings(Base):
 
     # Empfänger des wöchentlichen Reports
     admin_email = Column(String(255), nullable=True)
+    # Bundesland für Dienstgrade/Funktionen der Personalakte (Issue #41): RP, BW
+    bundesland = Column(String(4), nullable=True)
 
     # Zeitplan (jeweils "HH:MM", 24h)
     weekly_report_day = Column(String(3), nullable=False, default="mon")  # mon..sun
@@ -238,5 +240,63 @@ class AtemschutzEintrag(Base):
     geraet = Column(Enum(AgtGeraet), nullable=True)
     dauer_min = Column(Integer, nullable=True)
     bemerkung = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+# --------------------------------------------------- Personalakte (Issue #41)
+
+class Personalakte(Base):
+    """Stammdaten der Personalakte, eine je Mandant. Name, Geburtsdatum und
+    Feuerwehr standen bis 1.18 im Atemschutzpass."""
+
+    __tablename__ = "personalakten"
+
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, unique=True)
+    name = Column(String(128), nullable=True)
+    geburtsdatum = Column(Date, nullable=True)
+    feuerwehr = Column(String(255), nullable=True)
+    eintritt = Column(Date, nullable=True)
+    # Dateiname des Fotos im Ordner personalakte/ des Mandanten
+    foto = Column(String(255), nullable=True)
+    # bereits verschickte Erinnerungen (Führerscheine), JSON wie beim Atemschutzpass
+    erinnerungen = Column(Text, nullable=False, default="{}", server_default="{}")
+
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+# Bereiche der Akte. Atemschutz-Nachweise (G26, UVV, …) bleiben in
+# atemschutz_eintraege und werden in der Akte nur gepflegt.
+AKTE_BEREICHE = {
+    "lehrgang": "Lehrgang / Qualifikation",
+    "fuehrerschein": "Führerschein",
+    "verpflichtung": "Verpflichtung",
+    "befoerderung": "Beförderung",
+    "bestellung": "Bestellung / Funktion",
+    "auszeichnung": "Auszeichnung / Ehrung",
+}
+LAUFBAHN_BEREICHE = ("verpflichtung", "befoerderung", "bestellung", "auszeichnung")
+
+
+class AkteEintrag(Base):
+    __tablename__ = "akte_eintraege"
+
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    bereich = Column(String(32), nullable=False)
+    # Lehrgang, Führerscheinklasse, Dienstgrad, Funktion oder Auszeichnung
+    titel = Column(String(255), nullable=False)
+    # Lehrgang am / Erwerb / befördert am / bestellt ab / verliehen am
+    datum = Column(Date, nullable=True)
+    # Führerschein gültig bis / Bestellung bis
+    bis = Column(Date, nullable=True)
+    # Ort bzw. bei Auszeichnungen „verliehen von“
+    ort = Column(String(255), nullable=True)
+    bemerkung = Column(Text, nullable=True)
+    # Nachweis (Foto oder PDF) im Ordner personalakte/nachweise/ des Mandanten
+    nachweis = Column(String(255), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())

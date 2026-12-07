@@ -1,8 +1,10 @@
 """Atemschutzpass (Issue #32): Einträge, Tauglichkeit und Erinnerungen.
 
-Ein Pass je Mandant. Realeinsätze werden nicht gespeichert, sondern direkt aus
+Ein Pass je Mandant. Name, Geburtsdatum, Feuerwehr, die Lehrgänge AGT/CSA
+und alle Nachweise pflegt man seit 1.19 in der Personalakte (Issue #41), der
+Pass zeigt sie nur an. Realeinsätze werden nicht gespeichert, sondern direkt aus
 den Einsätzen gelesen (Funktion AGT und angeschnauft), damit Pass und
-Einsatzliste nie auseinanderlaufen. Alle anderen Einträge pflegt man im Pass.
+Einsatzliste nie auseinanderlaufen.
 
 Tauglichkeit (wie in Issue #32 beschrieben):
 - G26: Ablaufdatum aus der Bescheinigung muss in der Zukunft liegen.
@@ -99,6 +101,13 @@ def eintraege(db) -> list:
     return rows
 
 
+def lehrgaenge(db):
+    """(AGT-Datum, CSA-Datum) aus den Lehrgängen der Personalakte (Issue #41)."""
+    import personalakte  # hier importiert: personalakte nutzt Hilfen aus diesem Modul
+
+    return personalakte.atemschutz_lehrgaenge(db)
+
+
 # ----------------------------------------------------------- Tauglichkeit
 
 def _expiring(until: date, now: date) -> str:
@@ -155,13 +164,13 @@ def checks(db, p=None, now=None) -> list:
     rows = eintraege(db)
     result = []
 
-    if p.agt_lehrgang:
+    agt, csa = lehrgaenge(db)
+    if agt:
         result.append({"key": "lehrgang", "label": "Atemschutzlehrgang", "state": OK, "until": None,
-                       "text": f"AGT am {fmt(p.agt_lehrgang)}"
-                               + (f", CSA am {fmt(p.csa_lehrgang)}" if p.csa_lehrgang else "")})
+                       "text": f"AGT am {fmt(agt)}" + (f", CSA am {fmt(csa)}" if csa else "")})
     else:
         result.append({"key": "lehrgang", "label": "Atemschutzlehrgang", "state": BAD, "until": None,
-                       "text": "Datum des AGT-Lehrgangs fehlt"})
+                       "text": "AGT-Lehrgang fehlt in der Personalakte"})
 
     g26 = [r for r in rows if r["art"] == "g26" and r["gueltig_bis"]]
     if g26:
@@ -204,8 +213,8 @@ def due_reminders(db, now=None):
     """Prüfpunkte, für die eine Erinnerung fällig ist (gelb: einmal 3 Monate
     vorher, rot: einmal beim Ablauf). Merkt sich Verschicktes im Pass."""
     p = get_pass(db)
-    if not p.agt_lehrgang:
-        return []  # Pass noch nicht eingerichtet: nicht erinnern
+    if not lehrgaenge(db)[0]:
+        return []  # kein AGT-Lehrgang eingetragen: nicht erinnern
     try:
         sent = json.loads(p.erinnerungen or "{}")
     except ValueError:

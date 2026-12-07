@@ -114,7 +114,7 @@ a:hover { text-decoration: underline; }
 
 .nav-brand { font-weight: 600; }
 
-.nav-links { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+.nav-links { display: flex; gap: 0.95rem; flex-wrap: wrap; }
 .nav-links a { color: var(--text); }
 .nav-links a:hover { color: var(--accent); text-decoration: none; }
 
@@ -586,4 +586,24 @@ details.commits > summary { font-size: 0.85rem; }
 @media print {
   .karte-map { height: 600px; }
   .karte-legend input { display: none; }
+}
+
+/* Personalakte (Issue #41) */
+.btn-sm { padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+h2.head-row, #stammdaten > h2 { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+h2.head-row .btn, #stammdaten > h2 .btn, #eintraege > h2 .btn { margin-left: auto; }
+.akte-kopf { display: flex; gap: 1.2rem; align-items: center; margin-bottom: 1.2rem; }
+.akte-foto img, .akte-foto-leer { width: 110px; height: 140px; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); }
+.akte-foto-leer { display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.8rem; }
+.akte-name { font-size: 1.5rem; font-weight: 700; }
+.akte-funktionen { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.akte-funktionen .badge { background: var(--border); color: var(--text); text-transform: none; font-size: 0.8rem; }
+.akte-jubilaeum { margin-top: 0.4rem; color: var(--text-muted); }
+.akte-edit { margin-top: 0.8rem; }
+.akte-foto-form { display: flex; gap: 0.8rem; align-items: flex-end; flex-wrap: wrap; margin: 0.8rem 0 0.4rem; }
+.check-inline { display: inline-flex; gap: 0.4rem; align-items: center; border: 0; background: none; padding: 0; }
+.check-inline .ampel-dot { margin-top: 0; width: 0.7rem; height: 0.7rem; }
+.check-inline.check-bad { color: var(--bad); }
+@media print {
+  .akte-kopf { break-inside: avoid; }
 }
