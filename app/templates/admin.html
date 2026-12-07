@@ -6,7 +6,9 @@
 <div class="settings-nav">
   <a href="#mandanten">Mandanten</a>
   <a href="#neu">Neuer Mandant</a>
+  <a href="#email">E-Mail</a>
   <a href="#backups">Backups</a>
+  <a href="#footer">Footer</a>
 </div>
 
 <!-- ============ MANDANTEN ============ -->
@@ -185,5 +187,31 @@
     </tbody>
   </table>
   </div>
+</section>
+
+<!-- ============ FOOTER (Issue #51) ============ -->
+<section id="footer" class="panel full-panel">
+  <h2>Footer: Impressum, Datenschutz, Freitext</h2>
+  <p class="muted">Gilt für alle Mandanten und auch für die Anmeldeseite. Steht in einem Feld nur eine Webadresse
+    (z.B. <code>https://feuerwehr-beispiel.de/impressum</code>), verlinkt der Footer direkt dorthin. Sonst zeigt Elite
+    den Text als eigene Seite unter <a href="/impressum">/impressum</a> bzw. <a href="/datenschutz">/datenschutz</a>,
+    erreichbar auch ohne Anmeldung. Leere Felder blenden den Link aus.</p>
+  <p class="muted small">Format: Leerzeile = neuer Absatz, <code># Überschrift</code>, <code>- Aufzählung</code>,
+    <code>**fett**</code>. Web- und E-Mail-Adressen werden automatisch zu Links, HTML wird nicht übernommen.</p>
+  <form method="post" action="/admin/footer" class="form-grid">
+    <label class="full">Impressum (Text oder Link)
+      <textarea name="footer_impressum" rows="8" placeholder="# Angaben gemäß § 5 DDG&#10;Max Mustermann&#10;Musterstraße 1&#10;12345 Musterstadt&#10;&#10;# Kontakt&#10;E-Mail: max@beispiel.de">{{ settings.footer_impressum or '' }}</textarea>
+    </label>
+    <label class="full">Datenschutzerklärung (Text oder Link)
+      <textarea name="footer_datenschutz" rows="10" placeholder="https://beispiel.de/datenschutz">{{ settings.footer_datenschutz or '' }}</textarea>
+    </label>
+    <label class="full">Freitext im Footer (optional, kurz)
+      <textarea name="footer_freitext" rows="2" placeholder="Betrieben von der Feuerwehr Musterstadt">{{ settings.footer_freitext or '' }}</textarea>
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn">Footer speichern</button>
+      <a href="/docs/elite-admin/footer/" target="_blank" rel="noopener" class="btn-secondary">Hilfe</a>
+    </div>
+  </form>
 </section>
 {% endblock %}
