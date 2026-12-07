@@ -1535,7 +1535,7 @@ def personalakte_page(request: Request, db: Session = Depends(get_db)):
             "fuehrerscheine": personalakte.FUEHRERSCHEINE,
             "dienstgrade": personalakte.dienstgrade(bundesland),
             "funktionen": personalakte.funktionen(bundesland),
-            "auszeichnungen": personalakte.AUSZEICHNUNGEN,
+            "auszeichnungen": personalakte.auszeichnungen(bundesland),
             "bundesland": personalakte.BUNDESLAENDER.get(bundesland),
             "ist_agt": personalakte.ist_agt,
             "ist_csa": personalakte.ist_csa,

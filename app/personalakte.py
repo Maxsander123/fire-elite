@@ -21,22 +21,65 @@ import models
 import pictures
 from atemschutz import WARN_MONTHS, add_months, fmt, today  # noqa: F401  (fmt für Templates)
 
-BUNDESLAENDER = {"RP": "Rheinland-Pfalz", "BW": "Baden-Württemberg"}
+# Bundesländer mit Kürzel, nach Namen sortiert (Kürzel RP statt RLP, wie seit 1.19 gespeichert).
+BUNDESLAENDER = {
+    "BW": "Baden-Württemberg",
+    "BY": "Bayern",
+    "BE": "Berlin",
+    "BB": "Brandenburg",
+    "HB": "Bremen",
+    "HH": "Hamburg",
+    "HE": "Hessen",
+    "MV": "Mecklenburg-Vorpommern",
+    "NI": "Niedersachsen",
+    "NW": "Nordrhein-Westfalen",
+    "RP": "Rheinland-Pfalz",
+    "SL": "Saarland",
+    "SN": "Sachsen",
+    "ST": "Sachsen-Anhalt",
+    "SH": "Schleswig-Holstein",
+    "TH": "Thüringen",
+}
 
-# Dienstgrade der Freiwilligen Feuerwehr, aufsteigend.
-# RP: Feuerwehrverordnung Rheinland-Pfalz, Anlage 3.
-# BW: VwV Feuerwehrbekleidung und Dienstgrade (2022).
-_GRUNDSTUFEN = [
-    ("Feuerwehrmann", "Feuerwehrfrau"),
-    ("Oberfeuerwehrmann", "Oberfeuerwehrfrau"),
-    ("Hauptfeuerwehrmann", "Hauptfeuerwehrfrau"),
-    ("Löschmeister", "Löschmeisterin"),
-    ("Oberlöschmeister", "Oberlöschmeisterin"),
-    ("Hauptlöschmeister", "Hauptlöschmeisterin"),
-    ("Brandmeister", "Brandmeisterin"),
-    ("Oberbrandmeister", "Oberbrandmeisterin"),
-    ("Hauptbrandmeister", "Hauptbrandmeisterin"),
-]
+
+# ------------------------------------------------- Dienstgrade (Issue #41, #47)
+# Dienstgrade der Freiwilligen Feuerwehr, aufsteigend, je (männlich, weiblich).
+# Quellen (Stand 12/2026):
+#   BW  VwV Feuerwehrbekleidung und Dienstgrade (2022)
+#   BY  § 5 AVBayFwG
+#   BE  Dienstgrade der Freiwilligen Feuerwehr Berlin
+#   BB  Anlage zur Verordnung GVBl. II Nr. 79/2024
+#   HB  keine Landesvorschrift mit Liste gefunden: übliche Reihe
+#   HH  FeuerwV HA 2019 (Erster Hauptbrandmeister, Brandinspektor), sonst übliche Reihe
+#   HE  HFDV, Anlage 3 a
+#   MV  FwLDAVO M-V, Anlage 1
+#   NI  Niedersächsische Feuerwehrverordnung (2025), Anlage 3 Teil A
+#   NW  VO über die Dienstgrade der FF NRW, Anlage 1
+#   RP  Feuerwehrverordnung Rheinland-Pfalz, Anlage 3
+#   SL  Brandschutzorganisationsverordnung (2008), § 13
+#   SN  Sächsische Feuerwehrverordnung, Anlage 1
+#   ST  LVO-FF Sachsen-Anhalt, Anlage
+#   SH  Dienstgradordnung Schleswig-Holstein
+#   TH  Thüringer Feuerwehr-Organisationsverordnung, Anlage 4
+def _p(maennlich, weiblich=None):
+    return (maennlich, weiblich or maennlich + "in")
+
+
+def _erste(paar):
+    m, w = paar
+    return ("Erster " + m, "Erste " + w)
+
+
+FMA = _p("Feuerwehrmann-Anwärter", "Feuerwehrfrau-Anwärterin")
+FMA_ = _p("Feuerwehrmannanwärter", "Feuerwehrfrauanwärterin")
+FA = _p("Feuerwehranwärter")
+FM, OFM, HFM = (_p("Feuerwehrmann", "Feuerwehrfrau"), _p("Oberfeuerwehrmann", "Oberfeuerwehrfrau"),
+                _p("Hauptfeuerwehrmann", "Hauptfeuerwehrfrau"))
+LM, OLM, HLM = _p("Löschmeister"), _p("Oberlöschmeister"), _p("Hauptlöschmeister")
+BM, OBM, HBM = _p("Brandmeister"), _p("Oberbrandmeister"), _p("Hauptbrandmeister")
+BI, OBI, HBI = _p("Brandinspektor"), _p("Oberbrandinspektor"), _p("Hauptbrandinspektor")
+_MANNSCHAFT = [FM, OFM, HFM]
+_GRUNDSTUFEN = _MANNSCHAFT + [LM, OLM, HLM, BM, OBM, HBM]
 
 
 def _beide(paare):
@@ -44,22 +87,80 @@ def _beide(paare):
 
 
 DIENSTGRADE = {
-    "RP": _beide([("Feuerwehrmannanwärter", "Feuerwehrfrauanwärterin")] + _GRUNDSTUFEN + [
-        ("Stellvertretender Wehrleiter", "Stellvertretende Wehrleiterin"),
-        ("Wehrleiter", "Wehrleiterin"),
-    ]),
     "BW": _beide(_GRUNDSTUFEN),
+    "BY": _beide([FA] + _GRUNDSTUFEN),
+    "BE": _beide([FMA, FM, OFM, BM, OBM, HBM, _erste(HBM), BI, _p("Brandoberinspektor")]),
+    "BB": _beide([FMA_] + _MANNSCHAFT + [_erste(HFM), LM, OLM, HLM, _erste(HLM),
+                                         BM, OBM, HBM, _erste(HBM), BI, OBI, HBI]),
+    "HB": _beide([FMA] + _GRUNDSTUFEN),
+    "HH": _beide([FMA] + _GRUNDSTUFEN + [_erste(HBM), BI]),
+    "HE": _beide([FMA] + _GRUNDSTUFEN),
+    "MV": _beide([FMA_] + _GRUNDSTUFEN + [
+        _p("Gemeindebrandmeister"), _p("2. Stadtbrandmeister"), _p("Amtsbrandmeister"),
+        _p("1. Stadtbrandmeister"), _p("2. Kreisbrandmeister"), _p("1. Kreisbrandmeister"),
+    ]),
+    "NI": _beide([FMA_] + _MANNSCHAFT + [_erste(HFM), BM, OBM, HBM, _erste(HBM),
+                                         BI, OBI, HBI, _erste(HBI),
+                                         _p("Gemeindebrandinspektor"), _p("Stadtbrandinspektor"),
+                                         _p("Abschnittsbrandinspektor"), _erste(_p("Abschnittsbrandinspektor")),
+                                         _p("Kreisbrandinspektor"), _erste(_p("Kreisbrandinspektor")),
+                                         _p("Regierungsbrandinspektor"), _p("Landesbrandinspektor")]),
+    "NW": _beide([FMA] + _MANNSCHAFT + [_p("Unterbrandmeister"), BM, OBM, HBM, BI, _p("Brandoberinspektor"),
+                                        _p("Gemeindebrandinspektor"), _p("Stadtbrandinspektor")]),
+    "RP": _beide([FMA_] + _GRUNDSTUFEN + [
+        _p("Stellvertretender Wehrleiter", "Stellvertretende Wehrleiterin"),
+        _p("Wehrleiter"),
+    ]),
+    "SL": _beide([FA] + _GRUNDSTUFEN),
+    "SN": _beide([FMA] + _MANNSCHAFT + [LM, HLM, BM, OBM, HBM, BI, OBI, HBI]),
+    "ST": _beide(_MANNSCHAFT + [_erste(HFM), LM, OLM, HLM, BM, OBM, HBM, BI, OBI, HBI]),
+    "SH": _beide([FMA_] + _GRUNDSTUFEN + [_erste(HBM), _p("Kreisbrandmeister"), _p("Stadtbrandmeister"),
+                                          _p("Landesbrandmeister")]),
+    "TH": _beide([FMA] + _MANNSCHAFT + [LM, OLM, BM, OBM, HBM]),
 }
 
+
+# --------------------------------------------------------------- Funktionen
+def _stv(*namen):
+    """Funktion und ihre Stellvertretung."""
+    out = []
+    for n in namen:
+        out += [n, "Stellvertretender " + n]
+    return out
+
+
 _FUNKTIONEN_ALLGEMEIN = [
-    "Truppführer", "Gruppenführer", "Zugführer", "Gerätewart", "Atemschutzgerätewart",
-    "Jugendfeuerwehrwart", "Ausbilder", "Sicherheitsbeauftragter", "Kassenverwalter", "Schriftführer",
+    "Truppführer", "Gruppenführer", "Zugführer", "Verbandsführer", "Maschinist", "Gerätewart",
+    "Atemschutzgerätewart", "Jugendfeuerwehrwart", "Kinderfeuerwehrwart", "Ausbilder",
+    "Sicherheitsbeauftragter", "Brandschutzerzieher", "Kassenverwalter", "Schriftführer",
 ]
 FUNKTIONEN = {
-    "RP": ["Wehrführer", "Stellvertretender Wehrführer", "Wehrleiter", "Stellvertretender Wehrleiter"]
-          + _FUNKTIONEN_ALLGEMEIN,
-    "BW": ["Kommandant", "Stellvertretender Kommandant", "Abteilungskommandant",
-           "Stellvertretender Abteilungskommandant"] + _FUNKTIONEN_ALLGEMEIN,
+    "BW": _stv("Kommandant", "Abteilungskommandant") + ["Kreisbrandmeister"],
+    "BY": _stv("Kommandant") + ["Kreisbrandmeister", "Kreisbrandinspektor", "Kreisbrandrat",
+                                "Stadtbrandinspektor", "Stadtbrandrat"],
+    "BE": _stv("Wehrleiter") + ["Landesbeauftragter der Freiwilligen Feuerwehren"],
+    "BB": _stv("Ortswehrführer", "Gemeindewehrführer") + [
+        "Stadtwehrführer", "Amtswehrführer", "Verbandsgemeindewehrführer", "Kreisbrandmeister"],
+    "HB": _stv("Wehrführer"),
+    "HH": ["Wehrführer", "Wehrführervertreter", "Bereichsführer", "Landesbereichsführer"],
+    "HE": _stv("Wehrführer", "Gemeindebrandinspektor", "Stadtbrandinspektor")
+          + ["Kreisbrandinspektor", "Sprecher der Feuerwehr"],
+    "MV": _stv("Ortswehrführer", "Gemeindewehrführer") + ["Amtswehrführer", "Stadtwehrführer",
+                                                         "Kreiswehrführer"],
+    "NI": _stv("Ortsbrandmeister", "Gemeindebrandmeister", "Stadtbrandmeister", "Abschnittsleiter",
+               "Kreisbrandmeister") + ["Regierungsbrandmeister"],
+    "NW": _stv("Einheitsführer", "Leiter der Feuerwehr", "Kreisbrandmeister")
+          + ["Sprecher der Freiwilligen Feuerwehr", "Bezirksbrandmeister"],
+    "RP": _stv("Wehrführer", "Wehrleiter"),
+    "SL": _stv("Löschbezirksführer", "Löschabschnittsführer", "Wehrführer")
+          + ["Brandinspekteur", "Landesbrandinspekteur"],
+    "SN": _stv("Ortswehrleiter", "Gemeindewehrleiter") + ["Kreisbrandmeister"],
+    "ST": _stv("Ortswehrleiter", "Gemeindewehrleiter", "Stadtwehrleiter")
+          + ["Abschnittsleiter", "Kreisbrandmeister", "Landesbrandmeister"],
+    "SH": _stv("Ortswehrführer", "Gemeindewehrführer", "Wehrführer")
+          + ["Amtswehrführer", "Stadtwehrführer", "Kreiswehrführer"],
+    "TH": _stv("Ortsbrandmeister", "Stadtbrandmeister", "Wehrführer")
+          + ["Kreisbrandmeister", "Kreisbrandinspektor", "Leiter der Jugendfeuerwehr"],
 }
 
 AGT_LEHRGANG = "Atemschutzgeräteträger (AGT)"
@@ -78,33 +179,97 @@ FUEHRERSCHEINE = [
 # Klassen, die nach 5 Jahren verlängert werden müssen
 BEFRISTET = re.compile(r"^(C|C1|CE|C1E|D|D1|DE|D1E)$")
 
-AUSZEICHNUNGEN = [
-    "Leistungsabzeichen Bronze", "Leistungsabzeichen Silber", "Leistungsabzeichen Gold",
-    "Feuerwehr-Ehrenzeichen", "Feuerwehr-Ehrenzeichen Silber", "Feuerwehr-Ehrenzeichen Gold",
-    "Ehrennadel", "Ehrenmitglied",
-]
+
+# ---------------------------------------------------- Ehrungen (Issue #47)
+# Staatliche Ehrenzeichen je Land (Stiftungsgesetze bzw. -erlasse der Länder,
+# BW: VwV Feuerwehr-Ehrenzeichen 2025). Bremen und Hamburg verleihen keine
+# eigenen Feuerwehr-Ehrenzeichen. Dazu kommen die bundesweiten Ehrungen.
+def _stufen(name, *stufen):
+    return [f"{name} {s}" for s in stufen]
+
+
+AUSZEICHNUNGEN_ALLGEMEIN = (
+    _stufen("Leistungsabzeichen", "Bronze", "Silber", "Gold")
+    + ["Leistungsspange der Deutschen Jugendfeuerwehr"]
+    + _stufen("Deutsches Feuerwehr-Ehrenkreuz", "Bronze", "Silber", "Gold")
+    + ["Deutsche Feuerwehr-Ehrenmedaille"]
+    + _stufen("Ehrennadel des Deutschen Feuerwehrverbandes", "Silber", "Gold")
+    + ["Ehrennadel des Landesfeuerwehrverbandes", "Ehrennadel des Kreisfeuerwehrverbandes",
+       "Ehrennadel", "Ehrenmitglied"]
+)
+
+AUSZEICHNUNGEN_LAND = {
+    "BW": _stufen("Feuerwehr-Ehrenzeichen", "Bronze", "Silber", "Gold", "Gold in besonderer Ausführung")
+          + ["Feuerwehr-Ehrenzeichen der Sonderstufe"],
+    "BY": _stufen("Feuerwehr-Ehrenzeichen", "Silber", "Gold", "Steckkreuz (Sonderstufe)")
+          + _stufen("Leistungsprüfung Stufe", "1 (Bronze)", "2 (Silber)", "3 (Gold)", "4 (Gold-Blau)",
+                    "5 (Gold-Grün)", "6 (Gold-Rot)"),
+    "BE": _stufen("Feuerwehr- und Katastrophenschutz-Ehrenzeichen", "Silber", "Gold",
+                  "Gold mit Eichenlaub", "Sonderstufe (Steckkreuz)")
+          + ["Berliner Ehrenzeichen für besondere Leistungen im Dienst"],
+    "BB": _stufen("Feuerwehr-Ehrenzeichen", "Silber", "Gold", "Sonderstufe in Gold (Steckkreuz)")
+          + _stufen("Medaille für Treue Dienste in der Freiwilligen Feuerwehr", "Bronze", "Silber", "Gold"),
+    "HB": [],
+    "HH": [],
+    "HE": _stufen("Brandschutzehrenzeichen", "Silber am Bande", "Gold am Bande", "Steckkreuz",
+                  "Sonderstufe Silber am Bande", "Sonderstufe Gold am Bande", "Sonderstufe Steckkreuz"),
+    "MV": _stufen("Brandschutz-Ehrenzeichen", "Silber am Bande", "Gold am Bande", "Sonderstufe (Steckkreuz)")
+          + ["Brandschutz-Ehrenspange"]
+          + _stufen("Feuerwehrehrenzeichen für langjährige Verdienste", "Silber", "Silber-Gold", "Gold")
+          + _stufen("Feuerwehrehrenzeichen für Verdienste", "Silber am Bande", "Gold am Bande"),
+    "NI": ["Niedersächsische Feuerwehr-Ehrenmedaille", "Ehrenzeichen des Landesfeuerwehrverbandes Niedersachsen"],
+    "NW": _stufen("Feuerwehr-Ehrenzeichen", "Silber", "Gold", "Gold mit Goldkranz")
+          + ["Feuerwehr- und Katastrophenschutz-Ehrenzeichen (Steckkreuz)"]
+          + _stufen("Brand- und Katastrophenschutz-Verdienst-Ehrenzeichen", "Silber", "Gold")
+          + ["Feuerwehr- und Katastrophenschutz-Einsatzzeichen"],
+    "RP": _stufen("Feuerwehr-Ehrenzeichen", "Bronze", "Silber", "Gold", "Silber am Bande", "Gold am Bande",
+                  "Gold als Steckkreuz")
+          + ["Feuerwehr-Ehrenkreuz in Gold"],
+    "SL": _stufen("Feuerwehr-Ehrenzeichen", "Silber am Bande", "Gold am Bande", "Gold als Steckkreuz")
+          + ["Feuerwehr-Leistungsabzeichen Saarland"],
+    "SN": _stufen("Feuerwehr- und Helfer-Ehrenzeichen", "Bronze", "Silber", "Gold",
+                  "Silber als Steckkreuz", "Gold als Steckkreuz"),
+    "ST": _stufen("Brandschutz- und Katastrophenschutz-Ehrenzeichen", "Silber am Bande", "Gold am Bande",
+                  "Gold als Steckkreuz")
+          + _stufen("Anstecknadel für langjährige Tätigkeit im Brandschutz", "Bronze", "Silber", "Gold",
+                    "Silber mit Eichenlaub", "Gold mit Eichenlaub")
+          + ["Feuerwehrspange des Landes Sachsen-Anhalt"],
+    "SH": _stufen("Feuerwehr-Ehrenkreuz", "Bronze", "Silber", "Gold als Steckkreuz")
+          + _stufen("Brandschutz-Ehrenzeichen", "Silber", "Gold", "Gold als Steckkreuz"),
+    "TH": ["Brandschutzmedaille"]
+          + _stufen("Brandschutzehrenzeichen", "Silber am Bande", "Gold am Bande",
+                    "Silber als Steckkreuz", "Gold als Steckkreuz")
+          + _stufen("Feuerwehrleistungsabzeichen", "Bronze", "Silber", "Gold"),
+}
 
 JUBILAEEN = (10, 25, 40, 50, 60)
 
 NACHWEIS_EXTENSIONS = pictures.ALLOWED_EXTENSIONS | {".pdf"}
 
 
-def dienstgrade(bundesland):
-    if bundesland in DIENSTGRADE:
-        return DIENSTGRADE[bundesland]
+def _alle(quelle, bundesland, zusatz=()):
+    """Liste des Bundeslands; ohne Bundesland alle Länder, doppelte nur einmal."""
+    if bundesland in quelle:
+        listen = [quelle[bundesland]]
+    else:
+        listen = list(quelle.values())
     seen = []
-    for liste in DIENSTGRADE.values():
-        seen += [d for d in liste if d not in seen]
+    for liste in listen + [list(zusatz)]:
+        seen += [x for x in liste if x not in seen]
     return seen
+
+
+def dienstgrade(bundesland):
+    return _alle(DIENSTGRADE, bundesland)
 
 
 def funktionen(bundesland):
-    if bundesland in FUNKTIONEN:
-        return FUNKTIONEN[bundesland]
-    seen = []
-    for liste in FUNKTIONEN.values():
-        seen += [f for f in liste if f not in seen]
-    return seen
+    return _alle(FUNKTIONEN, bundesland, _FUNKTIONEN_ALLGEMEIN)
+
+
+def auszeichnungen(bundesland):
+    """Ehrenzeichen des Landes zuerst, dann die bundesweiten."""
+    return _alle(AUSZEICHNUNGEN_LAND, bundesland, AUSZEICHNUNGEN_ALLGEMEIN)
 
 
 # ----------------------------------------------------------------- Daten
