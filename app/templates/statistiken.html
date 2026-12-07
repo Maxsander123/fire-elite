@@ -4,7 +4,9 @@
 {% from "_pdf_button.html" import pdf_button %}
 {% set range_action = "/statistiken" %}
 {% set range_extra = {"quelle": quelle} %}
-<h1>Statistiken {{ pdf_button("Fire Elite Statistiken – " ~ quellen[quelle] ~ " – " ~ range_label) }}</h1>
+<h1>Statistiken
+  <a href="/jahresrueckblick" class="btn-secondary no-print" style="margin-left:auto; font-size:0.9rem;">Jahresrückblick</a>
+  {{ pdf_button("Fire Elite Statistiken – " ~ quellen[quelle] ~ " – " ~ range_label) }}</h1>
 {% include "_range_picker.html" %}
 
 <!-- Einsätze und Übungen nebeneinander (Issue #42) -->

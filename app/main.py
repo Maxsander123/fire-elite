@@ -1,3 +1,4 @@
+import logging
 import io
 import json
 import os
@@ -18,6 +19,8 @@ from sqlalchemy.orm import Session, joinedload
 from starlette.middleware.sessions import SessionMiddleware
 
 import atemschutz
+import emailer
+import jahresrueckblick
 import personalakte
 import auth
 import backup
@@ -85,6 +88,8 @@ MESSAGES = {
     "notify_updated": "Benachrichtigungen wurden gespeichert.",
     "phone_invalid": "Handynummer ungültig, bitte im Format 0170 1234567 oder +49 170 1234567 eingeben.",
     "phone_updated": "Handynummer wurde gespeichert.",
+    "email_invalid": "E-Mail-Adresse ungültig.",
+    "smtp_saved": "E-Mail-Server wurde gespeichert.",
     "telegram_connected": "Telegram ist verbunden.",
     "telegram_not_found": "Keine Start-Nachricht gefunden. Bitte zuerst den Link öffnen und im Bot auf „Start“ tippen.",
     "telegram_disconnected": "Telegram wurde getrennt.",
@@ -145,6 +150,7 @@ def load_changelog():
 
 CHANGELOG = load_changelog()
 APP_VERSION = CHANGELOG[0]["version"] if CHANGELOG else "unbekannt"
+logger = logging.getLogger("main")
 templates.env.globals["APP_VERSION"] = APP_VERSION
 templates.env.globals["CHANGELOG"] = CHANGELOG
 # Update-Prüfung (#36): liest nur den Cache, lädt höchstens alle 6 h im Hintergrund nach
@@ -249,6 +255,11 @@ def migrate_schema():
         ))
         _migrate_tenants(conn)
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS bundesland VARCHAR(4)"))
+        for col, typ in (("smtp_host", "VARCHAR(255)"), ("smtp_port", "INTEGER"), ("smtp_user", "VARCHAR(255)"),
+                         ("smtp_password", "VARCHAR(255)"), ("smtp_from", "VARCHAR(255)"),
+                         ("smtp_tls", "VARCHAR(8)"), ("rueckblick_gesendet", "INTEGER")):
+            conn.execute(text(f"ALTER TABLE settings ADD COLUMN IF NOT EXISTS {col} {typ}"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)"))
         personalakte.migrate(conn)
 
 
@@ -548,6 +559,7 @@ def profile_theme(
 def profile_notifications(
     request: Request,
     phone: str = Form(""),
+    email: str = Form(""),
     channels: List[str] = Form([]),
     db: Session = Depends(get_db),
 ):
@@ -557,7 +569,11 @@ def profile_notifications(
     normalized = notifier.normalize_phone(phone)
     if normalized is None:
         return RedirectResponse("/profile?msg=phone_invalid#benachrichtigungen", status_code=303)
+    mail = notifier.normalize_email(email)
+    if mail is None:
+        return RedirectResponse("/profile?msg=email_invalid#benachrichtigungen", status_code=303)
     user.phone = normalized or None
+    user.email = mail or None
     user.notify_channels = ",".join(c for c in channels if c in notifier.CHANNELS)
     db.commit()
     return RedirectResponse("/profile?msg=notify_updated#benachrichtigungen", status_code=303)
@@ -1176,6 +1192,66 @@ def geocode_search(request: Request, q: str = "", db: Session = Depends(get_db))
     if not result:
         return JSONResponse({"error": "Adresse nicht gefunden. Setz die Stecknadel einfach von Hand."}, status_code=404)
     return result
+
+
+# ------------------------------------------------ Jahresrückblick (#43) --
+
+@app.get("/jahresrueckblick", response_class=HTMLResponse)
+def jahresrueckblick_page(request: Request, jahr: int = None, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    now = datetime.now(crud.BERLIN)
+    # Im Januar zeigt die Seite zuerst das abgeschlossene Vorjahr
+    jahr = jahr or (now.year - 1 if now.month == 1 else now.year)
+    d = jahresrueckblick.data(db, jahr)
+    return templates.TemplateResponse(
+        "jahresrueckblick.html",
+        {
+            "request": request,
+            "user": user,
+            "r": d,
+            "jahre": jahresrueckblick.jahre(db),
+            "points_json": json.dumps(d["points"]).replace("</", "<\\/"),
+        },
+    )
+
+
+@app.get("/jahresrueckblick/{jahr}.pdf")
+def jahresrueckblick_pdf(jahr: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    if not 1990 <= jahr <= 2100:
+        raise HTTPException(404, "Nicht gefunden")
+    try:
+        pdf = jahresrueckblick.render_pdf(db, jahr, APP_VERSION)
+    except Exception as exc:
+        logger.exception("Jahresrückblick-PDF fehlgeschlagen")
+        raise HTTPException(500, f"PDF konnte nicht erstellt werden: {exc}")
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="jahresrueckblick-{jahr}.pdf"',
+        "Cache-Control": "private, no-cache",
+    })
+
+
+@app.post("/profile/rueckblick/test")
+def profile_rueckblick_test(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    jahr = datetime.now(crud.BERLIN).year - 1
+    try:
+        results = jahresrueckblick.send(db, jahr, APP_VERSION, only_user=user)
+    except Exception as exc:
+        results = [("PDF", str(exc))]
+    if not results:
+        flash = "Nichts verschickt: kein eingeschalteter und eingerichteter Kanal."
+    else:
+        flash = f"Jahresrückblick {jahr}: " + " ".join(
+            f"{label}: verschickt." if err is None else f"{label}: Fehler ({err})." for label, err in results)
+    request.session["flash"] = flash
+    return RedirectResponse("/profile#benachrichtigungen", status_code=303)
 
 
 # ------------------------------------------------------- Übungen (#42) --
@@ -1973,8 +2049,64 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
             "users_by_tenant": users_by_tenant,
             "settings": crud.get_settings(db),
             "backups": backup.list_backups(),
+            "smtp": emailer.get_config(),
+            "tls_modes": emailer.TLS_MODES,
         },
     )
+
+
+@app.post("/admin/smtp")
+def admin_smtp(
+    request: Request,
+    smtp_host: str = Form(""),
+    smtp_port: str = Form(""),
+    smtp_tls: str = Form("starttls"),
+    smtp_from: str = Form(""),
+    smtp_user: str = Form(""),
+    smtp_password: str = Form(""),
+    smtp_password_clear: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.smtp_host = smtp_host.strip() or None
+    try:
+        port = int(smtp_port)
+        settings.smtp_port = port if 0 < port < 65536 else None
+    except ValueError:
+        settings.smtp_port = None
+    settings.smtp_tls = smtp_tls if smtp_tls in emailer.TLS_MODES else "starttls"
+    settings.smtp_from = smtp_from.strip() or None
+    settings.smtp_user = smtp_user.strip() or None
+    if smtp_password_clear:
+        settings.smtp_password = None
+    elif smtp_password:
+        settings.smtp_password = smtp_password
+    db.commit()
+    return RedirectResponse("/admin?msg=smtp_saved#email", status_code=303)
+
+
+@app.post("/admin/smtp/test")
+def admin_smtp_test(request: Request, to: str = Form(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    address = notifier.normalize_email(to)
+    if not address:
+        request.session["flash"] = "Testmail: Adresse ungültig."
+        return RedirectResponse("/admin#email", status_code=303)
+    try:
+        emailer.send_mail(address, "Fire Elite: Testmail",
+                          "Diese Testmail zeigt, dass der E-Mail-Server richtig eingerichtet ist.",
+                          raise_errors=True)
+        request.session["flash"] = f"Testmail an {address} verschickt."
+    except Exception as exc:
+        request.session["flash"] = f"Testmail fehlgeschlagen: {exc}"
+    return RedirectResponse("/admin#email", status_code=303)
 
 
 @app.post("/admin/tenants/new")

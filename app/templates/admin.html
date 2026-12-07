@@ -85,6 +85,53 @@
   </form>
 </section>
 
+<!-- ============ E-MAIL (Issue #43) ============ -->
+<section id="email" class="panel full-panel">
+  <h2>E-Mail-Server (SMTP)</h2>
+  <p class="muted">Über diesen Server gehen Wochenreports, Erinnerungen und Jahresrückblicke per E-Mail an alle Mandanten.
+    {% if smtp.source == "env" and smtp.host %}Gerade gelten die Werte aus der <code>.env</code> ({{ smtp.host }}); sobald hier ein Server
+    eingetragen ist, gilt dieser.{% elif not smtp.host %}Noch kein Server eingerichtet, E-Mails werden nicht verschickt.{% endif %}</p>
+  <form method="post" action="/admin/smtp" class="form-grid">
+    <label>Server
+      <input type="text" name="smtp_host" value="{{ settings.smtp_host or '' }}" placeholder="smtp.beispiel.de">
+    </label>
+    <label>Verschlüsselung
+      <select name="smtp_tls">
+        {% for key, label in tls_modes.items() %}
+        <option value="{{ key }}" {{ "selected" if (settings.smtp_tls or "starttls") == key }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Port (leer = passend zur Verschlüsselung)
+      <input type="number" name="smtp_port" min="1" max="65535" value="{{ settings.smtp_port or '' }}">
+    </label>
+    <label>Absender
+      <input type="email" name="smtp_from" value="{{ settings.smtp_from or '' }}" placeholder="fire-elite@beispiel.de">
+    </label>
+    <label>Benutzer
+      <input type="text" name="smtp_user" value="{{ settings.smtp_user or '' }}" autocomplete="off">
+    </label>
+    <label>Passwort {% if settings.smtp_password %}<span class="muted">(gespeichert, leer lassen = behalten)</span>{% endif %}
+      <input type="password" name="smtp_password" value="" autocomplete="new-password">
+    </label>
+    <label class="checkbox full">
+      <input type="checkbox" name="smtp_password_clear"> Gespeichertes Passwort löschen
+    </label>
+    <div class="full actions">
+      <button type="submit" class="btn">E-Mail-Server speichern</button>
+    </div>
+  </form>
+  <form method="post" action="/admin/smtp/test" class="form-grid" style="margin-top:1rem;">
+    <label>Testmail an
+      <input type="email" name="to" required placeholder="name@beispiel.de">
+    </label>
+    <div class="actions" style="align-self:end;">
+      <button type="submit" class="btn-secondary">Testmail schicken</button>
+    </div>
+  </form>
+  <p class="muted small">Das Passwort liegt in der Datenbank und damit auch im Backup.</p>
+</section>
+
 <!-- ============ BACKUPS ============ -->
 <section id="backups" class="panel full-panel">
   <h2>Backups</h2>

@@ -4,14 +4,16 @@ Jeder Kanal hat einen Schlüssel, der in users.notify_channels gespeichert wird.
 Ein neuer Kanal ist eine weitere Klasse mit key/label/is_configured/
 recipient/send, eingetragen in CHANNELS.
 
-Ein Kanal ohne Zugangsdaten in der Umgebung gilt als deaktiviert: Er wird im
+Ein Kanal ohne Zugangsdaten (Umgebung bzw. SMTP beim Elite-Admin) gilt als deaktiviert: Er wird im
 Profil nur ausgegraut angezeigt und beim Versand übersprungen.
 """
+import base64
 import hashlib
 import hmac
 import json
 import os
 import re
+import uuid
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -21,6 +23,18 @@ from dataclasses import dataclass
 class Notification:
     kind: str
     text: str
+    # Betreff für E-Mail; ohne Betreff wird einer aus kind gebildet
+    subject: str = ""
+    # optionaler Anhang (Dateiname, Bytes, MIME-Typ), z.B. der Jahresrückblick als PDF
+    attachment: tuple = None
+
+
+SUBJECTS = {
+    "wochenreport": "Fire Elite: Wochenreport",
+    "atemschutz": "Fire Elite: Fristen",
+    "jahresrueckblick": "Fire Elite: Jahresrückblick",
+    "test": "Fire Elite: Testnachricht",
+}
 
 
 # ------------------------------------------------------------ Telefonnummer
@@ -99,6 +113,33 @@ class TelegramChannel:
 
     def send(self, user, notification: Notification) -> None:
         self._api("sendMessage", {"chat_id": user.telegram_chat_id, "text": notification.text})
+        if notification.attachment:
+            self._send_document(user.telegram_chat_id, notification.attachment)
+
+    def _send_document(self, chat_id, attachment) -> None:
+        """sendDocument braucht multipart/form-data statt JSON."""
+        filename, data, mime = attachment
+        boundary = uuid.uuid4().hex
+        parts = [
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode(),
+            (f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{filename}\"\r\n"
+             f"Content-Type: {mime}\r\n\r\n").encode(),
+            data,
+            f"\r\n--{boundary}--\r\n".encode(),
+        ]
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{self._token()}/sendDocument", data=b"".join(parts),
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')[:300]}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"nicht erreichbar: {exc.reason}") from exc
+        if not result.get("ok"):
+            raise RuntimeError(result.get("description", "unbekannter Fehler"))
 
     # -- Verbinden
 
@@ -148,17 +189,56 @@ class SignalChannel:
     missing_recipient = "keine Handynummer hinterlegt"
 
     def send(self, user, notification: Notification) -> None:
-        _request(
-            os.environ["SIGNAL_API_URL"].rstrip("/") + "/v2/send",
-            {
-                "message": notification.text,
-                "number": os.environ["SIGNAL_NUMBER"],
-                "recipients": [user.phone],
-            },
-        )
+        payload = {
+            "message": notification.text,
+            "number": os.environ["SIGNAL_NUMBER"],
+            "recipients": [user.phone],
+        }
+        if notification.attachment:
+            filename, data, mime = notification.attachment
+            payload["base64_attachments"] = [
+                f"data:{mime};filename={filename};base64,{base64.b64encode(data).decode()}"
+            ]
+        _request(os.environ["SIGNAL_API_URL"].rstrip("/") + "/v2/send", payload, timeout=60)
 
 
-CHANNELS = {c.key: c for c in (TelegramChannel(), SignalChannel())}
+# --------------------------------------------------------------------- E-Mail
+
+class EmailChannel:
+    """E-Mail über den SMTP-Server aus dem Elite-Admin bzw. der .env (Issue #43).
+    Empfänger ist die Adresse, die die Person im Profil einträgt."""
+
+    key = "email"
+    label = "E-Mail"
+    missing_recipient = "keine E-Mail-Adresse hinterlegt"
+
+    def is_configured(self) -> bool:
+        import emailer
+        return emailer.is_configured()
+
+    def recipient(self, user):
+        return user.email
+
+    def send(self, user, notification: Notification) -> None:
+        import emailer
+        subject = notification.subject or SUBJECTS.get(notification.kind, "Fire Elite")
+        emailer.send_mail(user.email, subject, notification.text,
+                          attachments=[notification.attachment] if notification.attachment else None,
+                          raise_errors=True)
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def normalize_email(value: str):
+    """"" für leer, None für ungültig, sonst die Adresse ohne Leerzeichen."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    return value if EMAIL_RE.match(value) and len(value) <= 255 else None
+
+
+CHANNELS = {c.key: c for c in (TelegramChannel(), SignalChannel(), EmailChannel())}
 
 
 # --------------------------------------------------------------------- API

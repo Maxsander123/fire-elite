@@ -36,6 +36,8 @@ deinem eigenen Server, die Daten bleiben bei dir.
   Download und Wiederherstellung direkt in der Weboberfläche.
 - **Einsatzkarte**: Adresse am Einsatz, Suche über OpenStreetMap und verschiebbare
   Stecknadel, Karte im Einsatzdetail und im PDF. Menü „Karte“ zeigt alle Einsätze auf einen Blick.
+- **Jahresrückblick**: Seite und PDF je Jahr, kommt im Januar automatisch per Telegram,
+  Signal oder E-Mail.
 - **Übungen**: eigene Liste mit Fotos, AGT-Übungen zählen im Atemschutzpass, Statistik
   für Einsätze, Übungen und gesamt.
 - **Personalakte**: Foto, Lehrgänge mit Nachweisen, Führerscheine mit Ablauf-Erinnerung,
@@ -74,7 +76,8 @@ Du brauchst einen Server (oder Raspberry Pi, NAS …) mit
    - `SECRET_KEY`: ein langer Zufallswert, z. B. aus `openssl rand -hex 32`
    - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login (Admin des ersten Mandanten)
    - `ELITE_ADMIN_USERNAME` / `ELITE_ADMIN_PASSWORD`: Login für die Verwaltung von Mandanten und Backups
-   - `SMTP_*` und `ADMIN_EMAIL`, falls du den Wochenreport per Mail willst
+   - `SMTP_*` und `ADMIN_EMAIL`, falls du Mails willst (den SMTP-Server kann der Elite-Admin
+     seit 1.21 auch in der Oberfläche unter „E-Mail“ eintragen, das hat dann Vorrang)
    - `TELEGRAM_BOT_TOKEN` bzw. `SIGNAL_*`, falls du den Report per Messenger willst
      (siehe [Benachrichtigungen per Telegram und Signal](#benachrichtigungen-per-telegram-und-signal))
 
@@ -115,10 +118,11 @@ data/
 Für einen Umzug auf einen anderen Server kopierst du den ganzen Ordner
 (inklusive `data/` und `.env`) und startest dort mit `docker compose up -d`.
 
-## Benachrichtigungen per Telegram und Signal
+## Benachrichtigungen per Telegram, Signal und E-Mail
 
-Zusätzlich zur E-Mail an den Admin kann jede Person den Wochenreport per
-Telegram oder Signal bekommen. Beide sind kostenlos. Ein Kanal, für den in der
+Zusätzlich zur E-Mail an den Admin kann jede Person Wochenreport, Erinnerungen und
+Jahresrückblick per Telegram, Signal oder E-Mail bekommen. Alle drei sind kostenlos;
+für E-Mail braucht es nur einen SMTP-Server (beim Elite-Admin unter „E-Mail“ oder in der `.env`). Ein Kanal, für den in der
 `.env` nichts eingetragen ist, ist ausgeschaltet und erscheint im Profil
 ausgegraut. Nach jeder Änderung an der `.env`: `docker compose up -d`.
 
