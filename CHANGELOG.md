@@ -3,6 +3,13 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.22 (2026-12-07)
+- Alle 16 Bundesländer in den Einstellungen wählbar: Die Personalakte schlägt Dienstgrade und Funktionen der Freiwilligen Feuerwehr jetzt für jedes Land vor, nicht nur für Rheinland-Pfalz und Baden-Württemberg (Issue #47)
+- Dienstgrade nach den Landesverordnungen, jeweils in männlicher und weiblicher Form, z.B. Unterbrandmeister in NRW, Erster Hauptfeuerwehrmann in Brandenburg und Niedersachsen, Gemeindebrandmeister in Mecklenburg-Vorpommern
+- Funktionen je Land, z.B. Kommandant (BW, BY), Wehrführer (RP, HE, SL), Ortswehrleiter (SN, ST), Ortsbrandmeister (NI, TH), Leiter der Feuerwehr (NRW)
+- Ehrungen je Land: Bei „Auszeichnung / Ehrung“ stehen die Feuerwehr- und Brandschutz-Ehrenzeichen des gewählten Landes oben, darunter die bundesweiten wie Deutsches Feuerwehr-Ehrenkreuz, Leistungsabzeichen und Leistungsspange
+- Ohne gewähltes Bundesland gibt es weiter die Vorschläge aller Länder; freier Text geht immer
+
 ## 1.21 (2026-12-07)
 - Neue Seite „Jahresrückblick“ (über die Statistiken): Einsätze und Übungen, Stunden, Vergleich zum Vorjahr, Arten, Monate, Uhrzeiten, Nachtalarme, längster Einsatz, Atemschutz, Karte des Jahres und neue Einträge aus der Personalakte (Issue #43)
 - Den Rückblick gibt es für jedes Jahr als PDF zum Herunterladen, erzeugt auf dem Server mit WeasyPrint; die Karte im PDF ist ein Bild aus OpenStreetMap-Kacheln mit den Einsatzorten
