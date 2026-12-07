@@ -3,6 +3,14 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.23 (2026-12-07)
+- Neue Dokumentation unter /docs, gebaut mit MkDocs (Material): Handbuch für Benutzer, für den Elite-Admin und für den Server-Betrieb mit Installation, .env, Reverse-Proxy, Updates und Backups (Issue #50)
+- Unten auf jeder Seite führt „Hilfe zu dieser Seite“ direkt zum passenden Kapitel der Doku, daneben steht ein Link zur ganzen Doku
+- Die Doku lädt keine Schriften oder Skripte von fremden Servern und ist ohne Anmeldung erreichbar
+- Impressum, Datenschutzerklärung und ein Freitext für den Footer, einzustellen vom Elite-Admin unter „Footer“ (Issue #51)
+- Impressum und Datenschutz sind entweder ein Link auf eine andere Website oder ein eigener Text, den Elite unter /impressum und /datenschutz auch ohne Anmeldung zeigt; leere Felder blenden den Link aus
+- Die Swagger-Seiten der Programmierschnittstelle unter /docs, /redoc und /openapi.json sind abgeschaltet
+
 ## 1.22 (2026-12-07)
 - Alle 16 Bundesländer in den Einstellungen wählbar: Die Personalakte schlägt Dienstgrade und Funktionen der Freiwilligen Feuerwehr jetzt für jedes Land vor, nicht nur für Rheinland-Pfalz und Baden-Württemberg (Issue #47)
 - Dienstgrade nach den Landesverordnungen, jeweils in männlicher und weiblicher Form, z.B. Unterbrandmeister in NRW, Erster Hauptfeuerwehrmann in Brandenburg und Niedersachsen, Gemeindebrandmeister in Mecklenburg-Vorpommern
