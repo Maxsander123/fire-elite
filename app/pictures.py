@@ -38,8 +38,12 @@ def _safe_part(text: str, max_len: int = 60) -> str:
 
 
 def folder_for(einsatz) -> str:
-    """Relativer Soll-Ordner eines Einsatzes, z.B. 2026/03/14/42-B2_Wohnung."""
+    """Relativer Soll-Ordner eines Einsatzes, z.B. 2026/03/14/42-B2_Wohnung.
+    Übungen (Issue #42) liegen unter uebungen/<Jahr>/<Monat>/<Tag>/<id>; der
+    Ordner bleibt nach dem ersten Bild fest, auch wenn sich die Übung ändert."""
     start = einsatz.start.astimezone(BERLIN)
+    if not hasattr(einsatz, "nummer"):
+        return f"uebungen/{start:%Y/%m/%d}/{einsatz.id}"
     return f"{start:%Y/%m/%d}/{einsatz.nummer}-{_safe_part(einsatz.alarmierung or '')}"
 
 

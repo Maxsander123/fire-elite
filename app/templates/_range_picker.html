@@ -1,6 +1,7 @@
 {# Zeitraumauswahl für Dashboard und Statistiken; erwartet range_action #}
 <p class="print-only print-range">Zeitraum: {{ range_label }}</p>
 <form method="get" action="{{ range_action }}" class="range-picker" id="range-form">
+  {% for k, v in (range_extra|default({})).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <label>Zeitraum
     <select name="preset" id="preset-select">
       {% for value, label in range_presets %}

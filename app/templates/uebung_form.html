@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ "Übung bearbeiten" if uebung else "Neue Übung" }}{% endblock %}
+{% block content %}
+<h1>{{ "Übung bearbeiten" if uebung else "Neue Übung" }}</h1>
+
+<form method="post" action="{{ '/uebungen/%d/edit' % uebung.id if uebung else '/uebungen/new' }}" class="form-grid">
+  <label class="full">Thema
+    <input type="text" name="thema" value="{{ uebung.thema if uebung else '' }}" required placeholder="z.B. Wasserentnahme offenes Gewässer">
+  </label>
+  <label>Beginn
+    <input type="datetime-local" name="start" value="{{ uebung.start.strftime('%Y-%m-%dT%H:%M') if uebung else '' }}" required>
+  </label>
+  <label>Ende
+    <input type="datetime-local" name="ende" value="{{ uebung.ende.strftime('%Y-%m-%dT%H:%M') if uebung else '' }}" required>
+  </label>
+  <label>Art
+    <select name="art">
+      {% for key, label in arten.items() %}
+      <option value="{{ key }}" {{ "selected" if uebung and uebung.art == key }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Ort
+    <input type="text" name="ort" value="{{ uebung.ort if uebung and uebung.ort else '' }}">
+  </label>
+  <label>Funktion
+    <select name="funktion" id="f-funktion">
+      <option value="">—</option>
+      {% for f in funktion_options %}
+      <option value="{{ f.value }}" {{ "selected" if uebung and uebung.funktion == f }}>{{ f.value }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="checkbox">
+    <input type="checkbox" name="angeschnauft" id="f-angeschnauft" {{ "checked" if uebung and uebung.angeschnauft }}>
+    Angeschnauft
+  </label>
+  <label class="agt-field">AGT-Gerät
+    <select name="agt">
+      <option value="">—</option>
+      {% for g in agt_options %}
+      <option value="{{ g.value }}" {{ "selected" if uebung and uebung.agt == g }}>{{ g.value }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="agt-field">Zeit unter Atemschutz (Minuten)
+    <input type="number" name="agt_dauer_min" min="1" max="1439" inputmode="numeric"
+           value="{{ uebung.agt_dauer_min if uebung and uebung.agt_dauer_min else '' }}">
+  </label>
+  <p class="muted small full" id="agt-hint">Mit Funktion AGT und „angeschnauft“ zählt die Übung im Atemschutzpass als Einsatzübung.</p>
+  <label class="full">Bemerkung
+    <textarea name="bemerkung" rows="4">{{ uebung.bemerkung if uebung and uebung.bemerkung else '' }}</textarea>
+  </label>
+  <div class="full actions">
+    <button type="submit" class="btn">Speichern</button>
+    <a href="{{ '/uebungen/%d' % uebung.id if uebung else '/uebungen' }}" class="btn-secondary">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var cb = document.getElementById("f-angeschnauft");
+  function apply() {
+    document.querySelectorAll(".agt-field").forEach(function (el) { el.style.display = cb.checked ? "" : "none"; });
+  }
+  cb.addEventListener("change", apply); apply();
+  // Ende vorschlagen: zwei Stunden nach Beginn, solange Ende leer ist
+  var s = document.querySelector("input[name=start]"), e = document.querySelector("input[name=ende]");
+  s.addEventListener("change", function () {
+    if (e.value || !s.value) return;
+    var d = new Date(s.value); d.setHours(d.getHours() + 2);
+    var pad = function (n) { return String(n).padStart(2, "0"); };
+    e.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  });
+})();
+</script>
+{% endblock %}

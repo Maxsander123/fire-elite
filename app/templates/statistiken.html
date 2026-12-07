@@ -3,14 +3,53 @@
 {% block content %}
 {% from "_pdf_button.html" import pdf_button %}
 {% set range_action = "/statistiken" %}
-<h1>Statistiken {{ pdf_button("Fire Elite Statistiken – " ~ range_label) }}</h1>
+{% set range_extra = {"quelle": quelle} %}
+<h1>Statistiken {{ pdf_button("Fire Elite Statistiken – " ~ quellen[quelle] ~ " – " ~ range_label) }}</h1>
 {% include "_range_picker.html" %}
 
+<!-- Einsätze und Übungen nebeneinander (Issue #42) -->
+<h2 class="stats-section">Dienststunden</h2>
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ dienst.einsatz_stunden|string|replace(".", ",") }} h</div>
+    <div class="stat-label">Einsätze ({{ dienst.einsaetze }})</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ dienst.uebung_stunden|string|replace(".", ",") }} h</div>
+    <div class="stat-label">Übungen ({{ dienst.uebungen }})</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ dienst.gesamt_stunden|string|replace(".", ",") }} h</div>
+    <div class="stat-label">Dienststunden gesamt</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ dienst.agt_einsatz_min + dienst.agt_uebung_min }} min</div>
+    <div class="stat-label">unter Atemschutz ({{ dienst.agt_einsatz_min }} Einsatz, {{ dienst.agt_uebung_min }} Übung)</div>
+  </div>
+</div>
+{% if dienst.per_month %}
+<div class="chart-grid">
+  <div class="chart-card wide">
+    <h2>Stunden je Monat</h2>
+    <div class="chart-wrap"><canvas id="chart-dienst"></canvas></div>
+  </div>
+</div>
+{% endif %}
+
+<div class="quelle-switch no-print" role="tablist">
+  <span class="muted">Auswertung für</span>
+  {% for key, label in quellen.items() %}
+  <a href="/statistiken?quelle={{ key }}&preset={{ preset }}{% if from_date %}&from={{ from_date }}{% endif %}{% if to_date %}&to={{ to_date }}{% endif %}"
+     class="{{ 'active' if quelle == key }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<p class="print-only">Auswertung für: {{ quellen[quelle] }}</p>
+
 {% if not stats.count %}
-<div class="chart-empty">Keine Einsätze im Zeitraum.</div>
+<div class="chart-empty">Keine {{ W.pl }} im Zeitraum.</div>
 {% else %}
 
-<h2 class="stats-section">Wann wird alarmiert?</h2>
+<h2 class="stats-section">{{ 'Wann wird alarmiert?' if quelle == 'einsaetze' else 'Wann ist Dienst?' }}</h2>
 <div class="stat-grid">
   <div class="stat-card">
     <div class="stat-value">{{ stats.top_weekday.label }}</div>
@@ -44,14 +83,14 @@
     <div class="chart-wrap"><canvas id="chart-year"></canvas></div>
   </div>
   <div class="chart-card wide">
-    <h2>Uhrzeit der Alarmierung</h2>
+    <h2>{{ 'Uhrzeit der Alarmierung' if quelle == 'einsaetze' else 'Uhrzeit (Beginn)' }}</h2>
     <div class="chart-wrap"><canvas id="chart-hour"></canvas></div>
   </div>
 </div>
 
 <h2 class="stats-section">Tage im Jahr</h2>
 <div class="chart-card wide calendar-card">
-  <p class="muted">Einsätze je Kalendertag, alle Jahre im Zeitraum zusammengefasst. Je dunkler, desto mehr Einsätze. Grau schraffierte Tage liegen nicht im gewählten Zeitraum.</p>
+  <p class="muted">{{ W.pl }} je Kalendertag, alle Jahre im Zeitraum zusammengefasst. Je dunkler, desto mehr {{ W.pl }}. Grau schraffierte Tage liegen nicht im gewählten Zeitraum.</p>
   <div class="table-wrap">
     <table class="cal-heatmap">
       <thead>
@@ -64,7 +103,7 @@
           {% for day in row.days %}
           {% if day is none %}<td class="cal-none"></td>
           {% elif not day.in_range and not day.count %}<td class="cal-out" title="{{ '%02d' % day.day }}. {{ row.month }}: nicht im Zeitraum"></td>
-          {% else %}<td class="cal-l{{ day.level }}" title="{{ '%02d' % day.day }}. {{ row.month }}: {{ day.count }} Einsätze">{{ day.count or "" }}</td>
+          {% else %}<td class="cal-l{{ day.level }}" title="{{ '%02d' % day.day }}. {{ row.month }}: {{ day.count }} {{ W.pl }}">{{ day.count or "" }}</td>
           {% endif %}
           {% endfor %}
         </tr>
@@ -76,7 +115,7 @@
 
 <div class="panel-grid">
   <div class="panel">
-    <h2>Kalendertage mit den meisten Einsätzen</h2>
+    <h2>Kalendertage mit den meisten {{ W.dat }}</h2>
     <table class="mini-table">
       {% for d in stats.top_days_of_year %}
       <tr><td>{{ d.label }}</td><td>{{ d.count }}</td></tr>
@@ -84,7 +123,7 @@
     </table>
   </div>
   <div class="panel">
-    <h2>Einzelne Tage mit den meisten Einsätzen</h2>
+    <h2>Einzelne Tage mit den meisten {{ W.dat }}</h2>
     <table class="mini-table">
       {% for d in stats.top_dates %}
       <tr><td>{{ d.weekday }}, {{ d.label }}</td><td>{{ d.count }}</td></tr>
@@ -92,12 +131,12 @@
     </table>
   </div>
   <div class="panel">
-    <h2>Kalendertage ohne Einsatz</h2>
+    <h2>Kalendertage ohne {{ W.sg }}</h2>
     {% if stats.zero_days_count %}
     <div class="stat-value">{{ stats.zero_days_count }}</div>
-    <p class="muted">von {{ stats.covered_days }} Kalendertagen im Zeitraum ohne Einsatz (in der Übersicht oben die leeren Felder).</p>
+    <p class="muted">von {{ stats.covered_days }} Kalendertagen im Zeitraum ohne {{ W.sg }} (in der Übersicht oben die leeren Felder).</p>
     <details>
-      <summary>Alle Tage ohne Einsatz anzeigen</summary>
+      <summary>Alle Tage ohne {{ W.sg }} anzeigen</summary>
       <table class="mini-table zero-days">
         {% for m in stats.zero_by_month %}
         <tr><td>{{ m.month }}</td><td>{{ m.days }}</td></tr>
@@ -105,16 +144,16 @@
       </table>
     </details>
     {% else %}
-    <p class="muted">An jedem Kalendertag im Zeitraum gab es mindestens einen Einsatz.</p>
+    <p class="muted">An jedem Kalendertag im Zeitraum gab es mindestens {{ 'eine' if W.sg == 'Übung' else 'einen' }} {{ W.sg }}.</p>
     {% endif %}
   </div>
 </div>
 
-<h2 class="stats-section">Einsatzdauer</h2>
+<h2 class="stats-section">{{ W.dauer }}</h2>
 <div class="stat-grid">
   <div class="stat-card">
     <div class="stat-value">{{ stats.duration.avg }}</div>
-    <div class="stat-label">Ø Einsatzdauer</div>
+    <div class="stat-label">Ø {{ W.dauer }}</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.duration.median }}</div>
@@ -122,20 +161,20 @@
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.duration.longest }}</div>
-    <div class="stat-label">längster Einsatz (<a href="/einsaetze/{{ stats.duration.longest_einsatz.id }}">Nr. {{ stats.duration.longest_einsatz.nummer }}</a>)</div>
+    <div class="stat-label">{{ W.lang }} (<a href="{{ stats.duration.longest_einsatz.url }}">{{ stats.duration.longest_einsatz.title }}</a>)</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.duration.shortest }}</div>
-    <div class="stat-label">kürzester Einsatz (<a href="/einsaetze/{{ stats.duration.shortest_einsatz.id }}">Nr. {{ stats.duration.shortest_einsatz.nummer }}</a>)</div>
+    <div class="stat-label">{{ W.kurz }} (<a href="{{ stats.duration.shortest_einsatz.url }}">{{ stats.duration.shortest_einsatz.title }}</a>)</div>
   </div>
 </div>
 <div class="chart-grid">
   <div class="chart-card">
-    <h2>Verteilung der Einsatzdauer</h2>
+    <h2>Verteilung der {{ W.dauer }}</h2>
     <div class="chart-wrap"><canvas id="chart-duration"></canvas></div>
   </div>
   <div class="chart-card">
-    <h2>Ø Dauer je Einsatzart (Minuten)</h2>
+    <h2>Ø Dauer je {{ W.art }} (Minuten)</h2>
     <div class="chart-wrap"><canvas id="chart-duration-art"></canvas></div>
   </div>
 </div>
@@ -152,19 +191,19 @@
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.per_month_avg }}</div>
-    <div class="stat-label">Ø Einsätze pro Monat</div>
+    <div class="stat-label">Ø {{ W.pl }} pro Monat</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.days_with_einsatz }}</div>
-    <div class="stat-label">Tage mit Einsatz (von {{ stats.days_in_range }})</div>
+    <div class="stat-label">Tage mit {{ W.sg }} (von {{ stats.days_in_range }})</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.max_per_day }}</div>
-    <div class="stat-label">meiste Einsätze an einem Tag</div>
+    <div class="stat-label">meiste {{ W.pl }} an einem Tag</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.longest_streak }} {{ "Tag" if stats.longest_streak == 1 else "Tage" }}</div>
-    <div class="stat-label">längste Serie mit täglich Einsatz</div>
+    <div class="stat-label">längste Serie mit täglich {{ W.sg }}</div>
   </div>
   <div class="stat-card">
     {% if stats.longest_gap %}
@@ -172,7 +211,7 @@
     <div class="stat-label">längste Pause ({{ stats.longest_gap.from }} bis {{ stats.longest_gap.to }})</div>
     {% else %}
     <div class="stat-value">–</div>
-    <div class="stat-label">längste Pause zwischen Einsätzen</div>
+    <div class="stat-label">längste Pause zwischen {{ W.dat }}</div>
     {% endif %}
   </div>
 </div>
@@ -180,11 +219,13 @@
 {% endblock %}
 
 {% block scripts %}
-{% if stats.count %}
+{% if stats.count or dienst.per_month %}
 <script src="/static/vendor/chart.umd.min.js"></script>
 <script src="/static/charts.js"></script>
 <script>
 var charts = {{ charts_json | safe }};
+stackedBarChart("chart-dienst", charts.dienst_per_month, [
+  { key: "einsaetze", label: "Einsätze" }, { key: "uebungen", label: "Übungen" }], { unit: "h" });
 barChart("chart-weekday", charts.by_weekday);
 barChart("chart-month", charts.by_month);
 barChart("chart-year", charts.by_year);

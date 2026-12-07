@@ -4,7 +4,8 @@ Ein Pass je Mandant. Name, Geburtsdatum, Feuerwehr, die Lehrgänge AGT/CSA
 und alle Nachweise pflegt man seit 1.19 in der Personalakte (Issue #41), der
 Pass zeigt sie nur an. Realeinsätze werden nicht gespeichert, sondern direkt aus
 den Einsätzen gelesen (Funktion AGT und angeschnauft), damit Pass und
-Einsatzliste nie auseinanderlaufen.
+Einsatzliste nie auseinanderlaufen. Dasselbe gilt für Übungen mit Funktion
+AGT und angeschnauft (Issue #42): sie zählen als Einsatzübung.
 
 Tauglichkeit (wie in Issue #32 beschrieben):
 - G26: Ablaufdatum aus der Bescheinigung muss in der Zukunft liegen.
@@ -82,6 +83,24 @@ def eintraege(db) -> list:
             "geraet": e.agt.value if e.agt else None,
             "dauer_min": e.agt_dauer_min,
             "bemerkung": e.alarmierung,
+        })
+    # Übungen mit Funktion AGT und angeschnauft zählen als Einsatzübung (Issue #42)
+    for u in (db.query(models.Uebung)
+              .filter(models.Uebung.funktion == models.Funktion.agt, models.Uebung.angeschnauft.is_(True))
+              .all()):
+        rows.append({
+            "id": None,
+            "einsatz_id": None,
+            "einsatz_nummer": None,
+            "uebung_id": u.id,
+            "art": "einsatzuebung",
+            "art_label": "Einsatzübung",
+            "datum": u.start.astimezone(BERLIN).date(),
+            "gueltig_bis": None,
+            "ort": u.ort,
+            "geraet": u.agt.value if u.agt else None,
+            "dauer_min": u.agt_dauer_min,
+            "bemerkung": u.thema,
         })
     for e in db.query(models.AtemschutzEintrag).all():
         rows.append({

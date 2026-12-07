@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Übung {{ uebung.thema }}{% endblock %}
+{% block content %}
+{% from "_pdf_button.html" import pdf_button %}
+<p class="no-print"><a href="/uebungen">&larr; Alle Übungen</a></p>
+<h1>{{ uebung.thema }} <span class="count">{{ uebung.art_label }}</span>
+  {{ pdf_button("Fire Elite Übung – " ~ uebung.start.strftime("%d.%m.%Y")) }}</h1>
+
+{% set wochentage = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] %}
+<div class="einsatz-hero">
+  <div class="hero-item"><span class="hero-value">{{ format_duration((uebung.ende - uebung.start).total_seconds()) }}</span><span class="label">Dauer</span></div>
+  <div class="hero-item"><span class="hero-value">{{ wochentage[uebung.start.weekday()] }}</span><span class="label">{{ uebung.start.strftime("%d.%m.%Y") }}</span></div>
+  <div class="hero-item"><span class="hero-value">{{ uebung.start.strftime("%H:%M") }}–{{ uebung.ende.strftime("%H:%M") }}</span><span class="label">Uhrzeit</span></div>
+  <div class="hero-item"><span class="hero-value">{{ uebung.funktion.value if uebung.funktion else "—" }}</span><span class="label">Funktion</span></div>
+</div>
+
+<section class="panel full-panel">
+  <div class="detail-grid">
+    <div><span class="label">Beginn</span>{{ uebung.start.strftime("%d.%m.%Y %H:%M") }}</div>
+    <div><span class="label">Ende</span>{{ uebung.ende.strftime("%d.%m.%Y %H:%M") }}</div>
+    <div><span class="label">Art</span>{{ uebung.art_label }}</div>
+    <div><span class="label">Ort</span>{{ uebung.ort or "—" }}</div>
+    <div><span class="label">Angeschnauft</span>{{ "Ja" if uebung.angeschnauft else "Nein" }}</div>
+    {% if uebung.angeschnauft %}
+    <div><span class="label">AGT-Gerät</span>{{ uebung.agt.value if uebung.agt else "—" }}</div>
+    <div><span class="label">Unter Atemschutz</span>{{ (uebung.agt_dauer_min ~ " min") if uebung.agt_dauer_min else "—" }}</div>
+    {% endif %}
+  </div>
+  {% if uebung.zaehlt_atemschutz %}
+  <p class="muted small">Zählt im <a href="/atemschutz">Atemschutzpass</a> als Einsatzübung.</p>
+  {% endif %}
+</section>
+
+<section class="panel full-panel">
+  <span class="label">Bemerkung</span>
+  <p style="white-space:pre-wrap;">{{ uebung.bemerkung or "—" }}</p>
+</section>
+
+<section id="bilder" class="panel full-panel">
+  <h2>Fotos <span class="count">{{ bilder|length }}</span></h2>
+  {% if bilder %}
+  <div class="bilder-grid">
+    {% for b in bilder %}
+    <figure class="bild">
+      <a href="/uebungen/{{ uebung.id }}/bilder/{{ b.name|urlencode }}" target="_blank" rel="noopener">
+        {% if b.browser %}
+        <img src="/uebungen/{{ uebung.id }}/bilder/{{ b.name|urlencode }}" alt="{{ b.name }}" loading="lazy">
+        {% else %}
+        <span class="bild-placeholder">{{ b.name.rsplit(".", 1)[-1]|upper }}<br><small>öffnen</small></span>
+        {% endif %}
+      </a>
+      <figcaption class="no-print">
+        <a href="/uebungen/{{ uebung.id }}/bilder/{{ b.name|urlencode }}?download=1" title="Herunterladen">{{ b.name }}</a>
+        {% if user.role.value == "admin" %}
+        <form method="post" action="/uebungen/{{ uebung.id }}/bilder/{{ b.name|urlencode }}/delete"
+              onsubmit="return confirm('Bild {{ b.name }} wirklich löschen?');">
+          <button type="submit" class="link-btn" title="Bild löschen">Löschen</button>
+        </form>
+        {% endif %}
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">Noch keine Fotos zu dieser Übung.</p>
+  {% endif %}
+  {% if user.role.value == "admin" %}
+  <form method="post" action="/uebungen/{{ uebung.id }}/bilder" enctype="multipart/form-data" class="bilder-upload no-print">
+    <input type="file" name="files" multiple required
+           accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif">
+    <button type="submit" class="btn">Hochladen</button>
+  </form>
+  <p class="muted small no-print">Die Fotos werden unverändert gespeichert unter
+    <code>data/pictures/{{ bilder_ordner }}</code> und sind nur nach Anmeldung sichtbar.</p>
+  {% endif %}
+</section>
+
+{% if user.role.value == "admin" %}
+<div class="actions no-print">
+  <a href="/uebungen/{{ uebung.id }}/edit" class="btn">Bearbeiten</a>
+  <form method="post" action="/uebungen/{{ uebung.id }}/delete" style="display:inline"
+        onsubmit="return confirm('Übung wirklich löschen?{% if bilder %} Die {{ bilder|length }} Fotos werden mit gelöscht.{% endif %}');">
+    <button type="submit" class="btn-secondary btn-danger">Löschen</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

@@ -300,3 +300,49 @@ class AkteEintrag(Base):
     nachweis = Column(String(255), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+# ------------------------------------------------------- Übungen (Issue #42)
+
+UEBUNG_ARTEN = {
+    "uebungsdienst": "Übungsdienst",
+    "atemschutzuebung": "Atemschutzübung",
+    "einsatzuebung": "Einsatzübung",
+    "sonderdienst": "Sonderdienst",
+    "sonstiges": "Sonstiges",
+}
+
+
+class Uebung(Base):
+    """Übungen und Dienste, getrennt von den Einsätzen. Eine Übung mit Funktion
+    AGT und „angeschnauft“ zählt im Atemschutzpass als Einsatzübung."""
+
+    __tablename__ = "uebungen"
+
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    start = Column(DateTime(timezone=True), nullable=False, index=True)
+    ende = Column(DateTime(timezone=True), nullable=False)
+    thema = Column(String(255), nullable=False)
+    art = Column(String(32), nullable=False, default="uebungsdienst")
+    ort = Column(String(255), nullable=True)
+    funktion = Column(Enum(Funktion), nullable=True)
+    angeschnauft = Column(Boolean, nullable=False, default=False)
+    agt = Column(Enum(AgtGeraet), nullable=True)
+    agt_dauer_min = Column(Integer, nullable=True)
+    bemerkung = Column(Text, nullable=True)
+    # Bilderordner relativ zum Ordner des Mandanten, z.B. uebungen/2026/03/14/12
+    bilder_ordner = Column(String(255), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    @property
+    def art_label(self):
+        return UEBUNG_ARTEN.get(self.art, self.art)
+
+    @property
+    def zaehlt_atemschutz(self):
+        return self.funktion == Funktion.agt and self.angeschnauft
