@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://github.com/siliconserver/fire-elite/releases/latest"><strong>Neueste Version</strong></a> ·
   <a href="#auf-dem-eigenen-server-starten">Installation</a> ·
+  <a href="docs/index.md">Dokumentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/siliconserver/fire-elite/issues">Wünsche &amp; Fehler</a> ·
   <a href="#wer-steckt-hinter-fire-elite">Über mich</a>
@@ -65,6 +66,14 @@ Hell- und Dunkelmodus, eine eigene Akzentfarbe je Benutzer und die Installation 
 </p>
 
 <p align="center"><sub>Alle Screenshots zeigen erfundene Demodaten.</sub></p>
+
+## Dokumentation
+
+Die ausführliche Anleitung liegt in [`docs/`](docs/index.md) und ist in jeder Installation unter `/docs` erreichbar. Unten auf jeder Seite der App führt „Hilfe zu dieser Seite“ direkt zum passenden Abschnitt.
+
+- [Benutzer](docs/benutzer/index.md): Einsätze, Übungen, Statistiken, Personalakte, Atemschutzpass und Profil
+- [Elite-Admin](docs/elite-admin/index.md): Mandanten, E-Mail-Server, Backups, Impressum und Datenschutz
+- [Server-Betrieb](docs/sysadmin/index.md): Installation, `.env`, Reverse-Proxy, Updates, Daten, Telegram und Signal
 
 ## Auf dem eigenen Server starten
 

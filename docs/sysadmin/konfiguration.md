@@ -1,0 +1,54 @@
+# Konfiguration (.env)
+
+Alle Einstellungen des Servers stehen in der Datei `.env` neben der `docker-compose.yml`.
+Nach jeder Änderung: `docker compose up -d`.
+
+## Datenbank
+
+| Variable | Bedeutung |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Zugang der PostgreSQL-Datenbank |
+| `DATABASE_URL` | Verbindung der App, z.B. `postgresql://fireelite:<passwort>@fire-elite-db:5432/fireelite` |
+
+!!! warning "Host `fire-elite-db`, nicht `db`"
+    Hängt der Stack in einem Docker-Netz mit anderen Stacks (z.B. zusammen mit dem
+    Reverse-Proxy), kann `db` auf eine fremde Datenbank zeigen. Dann scheitern Anmeldungen
+    zufällig am Passwort. Lass den Host auf `fire-elite-db`.
+
+## App
+
+| Variable | Bedeutung |
+|---|---|
+| `ELITE_TAG` | Image-Version: `latest` (neuestes Release), `main` (Entwicklungsstand) oder fest, z.B. `1.22` |
+| `SECRET_KEY` | langer Zufallswert für die Sitzungs-Cookies, z.B. `openssl rand -hex 32`. Wird er geändert, sind alle abgemeldet. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | erster Admin des ersten Mandanten, nur bei einer Neuinstallation |
+| `ELITE_ADMIN_USERNAME`, `ELITE_ADMIN_PASSWORD` | Elite-Admin; ohne Passwort erzeugt Elite eins und schreibt es einmal ins Log |
+| `ADMIN_EMAIL` | Vorbelegung für den Empfänger des Wochenreports |
+
+## E-Mail
+
+| Variable | Bedeutung |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORT` | Mailserver |
+| `SMTP_USER`, `SMTP_PASSWORD` | Zugang |
+| `SMTP_FROM` | Absender |
+| `SMTP_USE_TLS` | `true` = STARTTLS |
+
+Der Elite-Admin kann den Mailserver auch in der App unter
+[E-Mail](../elite-admin/email.md) eintragen; das hat Vorrang vor der `.env`.
+
+## Benachrichtigungen
+
+| Variable | Bedeutung |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Token des eigenen Telegram-Bots |
+| `SIGNAL_API_URL`, `SIGNAL_NUMBER` | signal-cli-rest-api und Absendernummer |
+| `DEFAULT_COUNTRY_CODE` | Ländervorwahl für Nummern, die mit `0` beginnen (Standard `49`) |
+
+Leer = Kanal ausgeschaltet. Einrichtung unter [Telegram und Signal](benachrichtigungen.md).
+
+## Port
+
+Die App lauscht im Container auf Port 8000; die `docker-compose.yml` gibt ihn als `8086` nach
+außen. Einen anderen Port stellst du in der `docker-compose.yml` unter `ports` ein. Hinter einem
+Reverse-Proxy auf demselben Server reicht `127.0.0.1:8086:8000`.

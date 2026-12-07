@@ -31,6 +31,7 @@
     <a href="/admin#mandanten">Mandanten</a>
     <a href="/admin#email">E-Mail</a>
     <a href="/admin#backups">Backups</a>
+    <a href="/admin#footer">Footer</a>
     {% else %}
     <a href="/">Dashboard</a>
     <a href="/statistiken">Statistiken</a>
@@ -72,10 +73,16 @@
 {% endif %}
 {% block content %}{% endblock %}
 </main>
+{% set fi = footer_info() %}
 <footer class="footer">
+  <a href="{{ doku_link(request.url.path, user and user.elite) }}" target="_blank" rel="noopener">Hilfe zu dieser Seite</a>
+  <a href="/docs/" target="_blank" rel="noopener">Dokumentation</a>
   <a href="/about">Über Fire Elite</a>
   <span>Version {{ APP_VERSION }}</span>
+  {% if fi.impressum %}<a href="{{ fi.impressum.href }}"{% if fi.impressum.extern %} target="_blank" rel="noopener"{% endif %}>Impressum</a>{% endif %}
+  {% if fi.datenschutz %}<a href="{{ fi.datenschutz.href }}"{% if fi.datenschutz.extern %} target="_blank" rel="noopener"{% endif %}>Datenschutz</a>{% endif %}
   <span>© Christian Baumann</span>
+  {% if fi.freitext %}<div class="footer-freitext">{{ fi.freitext }}</div>{% endif %}
 </footer>
 <script>
 if ("serviceWorker" in navigator) {

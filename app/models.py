@@ -186,6 +186,11 @@ class Settings(Base):
     smtp_password = Column(String(255), nullable=True)
     smtp_from = Column(String(255), nullable=True)
     smtp_tls = Column(String(8), nullable=True)  # starttls, ssl, none
+    # Footer (Issue #51), nur in der globalen Zeile: Impressum und Datenschutz
+    # als eigene Seite (Text) oder Link (URL), Freitext direkt im Footer
+    footer_impressum = Column(Text, nullable=True)
+    footer_datenschutz = Column(Text, nullable=True)
+    footer_freitext = Column(Text, nullable=True)
     # Jahresrückblick (Issue #43): zuletzt automatisch verschicktes Jahr je Mandant
     rueckblick_gesendet = Column(Integer, nullable=True)
 

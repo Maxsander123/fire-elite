@@ -22,6 +22,7 @@ import atemschutz
 import emailer
 import jahresrueckblick
 import personalakte
+import rechtliches
 import auth
 import backup
 import crud
@@ -35,12 +36,43 @@ import scheduler
 from crud import BERLIN
 from database import Base, engine, get_db
 
-app = FastAPI(title="Fire Elite")
+# /docs gehört der Benutzer-Doku (Issue #50), deshalb keine Swagger-/OpenAPI-Seiten
+app = FastAPI(title="Fire Elite", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware, secret_key=os.environ.get("SECRET_KEY", "change-me-please")
 )
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+
+def _doku_verzeichnis():
+    """Mit MkDocs gebaute Doku (Issue #50): im Image unter docs_site/, beim
+    Entwickeln nach `mkdocs build` im Projektordner unter site/."""
+    here = Path(__file__).resolve().parent
+    for kandidat in (here / "docs_site", here.parent / "site"):
+        if (kandidat / "index.html").exists():
+            return kandidat
+    return None
+
+
+DOKU_DIR = _doku_verzeichnis()
+if DOKU_DIR:
+    @app.get("/docs", include_in_schema=False)
+    def docs_start():
+        # relativ weiterleiten, damit es hinter einem HTTPS-Proxy beim https bleibt
+        return RedirectResponse("/docs/", status_code=307)
+
+    app.mount("/docs", StaticFiles(directory=str(DOKU_DIR), html=True), name="docs")
+else:
+    @app.get("/docs", response_class=HTMLResponse)
+    @app.get("/docs/{rest:path}", response_class=HTMLResponse)
+    def docs_fehlen(rest: str = ""):
+        return HTMLResponse(
+            "<p>Die Dokumentation ist in diesem Build nicht enthalten. "
+            "Lokal bauen mit <code>mkdocs build</code> oder online lesen unter "
+            '<a href="https://github.com/siliconserver/fire-elite/tree/main/docs">GitHub</a>.</p>',
+            status_code=404,
+        )
 
 
 @app.get("/sw.js")
@@ -90,6 +122,7 @@ MESSAGES = {
     "phone_updated": "Handynummer wurde gespeichert.",
     "email_invalid": "E-Mail-Adresse ungültig.",
     "smtp_saved": "E-Mail-Server wurde gespeichert.",
+    "footer_saved": "Footer wurde gespeichert.",
     "telegram_connected": "Telegram ist verbunden.",
     "telegram_not_found": "Keine Start-Nachricht gefunden. Bitte zuerst den Link öffnen und im Bot auf „Start“ tippen.",
     "telegram_disconnected": "Telegram wurde getrennt.",
@@ -156,6 +189,9 @@ templates.env.globals["CHANGELOG"] = CHANGELOG
 # Update-Prüfung (#36): liest nur den Cache, lädt höchstens alle 6 h im Hintergrund nach
 templates.env.globals["format_duration"] = crud.format_duration
 templates.env.globals["update_status"] = lambda: updates.status(APP_VERSION)
+# Footer (Issue #51) und Doku-Link zur jeweiligen Seite (Issue #50)
+templates.env.globals["footer_info"] = rechtliches.footer
+templates.env.globals["doku_link"] = rechtliches.doku_link
 
 
 class EliteRedirect(Exception):
@@ -163,7 +199,7 @@ class EliteRedirect(Exception):
 
 
 # Seiten, die der Elite-Admin nutzen darf. Alles andere gehört den Mandanten.
-ELITE_PATHS = ("/admin", "/profile", "/logout", "/about", "/login")
+ELITE_PATHS = ("/admin", "/profile", "/logout", "/about", "/login", "/impressum", "/datenschutz")
 
 
 @app.exception_handler(EliteRedirect)
@@ -257,7 +293,9 @@ def migrate_schema():
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS bundesland VARCHAR(4)"))
         for col, typ in (("smtp_host", "VARCHAR(255)"), ("smtp_port", "INTEGER"), ("smtp_user", "VARCHAR(255)"),
                          ("smtp_password", "VARCHAR(255)"), ("smtp_from", "VARCHAR(255)"),
-                         ("smtp_tls", "VARCHAR(8)"), ("rueckblick_gesendet", "INTEGER")):
+                         ("smtp_tls", "VARCHAR(8)"), ("rueckblick_gesendet", "INTEGER"),
+                         ("footer_impressum", "TEXT"), ("footer_datenschutz", "TEXT"),
+                         ("footer_freitext", "TEXT")):
             conn.execute(text(f"ALTER TABLE settings ADD COLUMN IF NOT EXISTS {col} {typ}"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)"))
         personalakte.migrate(conn)
@@ -462,6 +500,32 @@ def login_2fa(request: Request, code: str = Form(...), db: Session = Depends(get
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
+
+
+# ------------------------------------- Impressum / Datenschutz (#51) --
+
+def _rechtliche_seite(request: Request, db: Session, feld: str, titel: str):
+    """Ohne Anmeldung erreichbar; ist ein Link hinterlegt, dorthin weiterleiten."""
+    text_ = rechtliches.texte()[feld]
+    if not text_:
+        raise HTTPException(404, f"Kein {titel} hinterlegt")
+    if rechtliches._ist_url(text_):
+        return RedirectResponse(text_.strip(), status_code=303)
+    user = current_user(request, db) if request.session.get("user_id") else None
+    return templates.TemplateResponse(
+        "rechtliches.html",
+        {"request": request, "user": user, "titel": titel, "inhalt": rechtliches.als_html(text_)},
+    )
+
+
+@app.get("/impressum", response_class=HTMLResponse)
+def impressum_page(request: Request, db: Session = Depends(get_db)):
+    return _rechtliche_seite(request, db, "impressum", "Impressum")
+
+
+@app.get("/datenschutz", response_class=HTMLResponse)
+def datenschutz_page(request: Request, db: Session = Depends(get_db)):
+    return _rechtliche_seite(request, db, "datenschutz", "Datenschutzerklärung")
 
 
 @app.get("/about", response_class=HTMLResponse)
@@ -2087,6 +2151,28 @@ def admin_smtp(
         settings.smtp_password = smtp_password
     db.commit()
     return RedirectResponse("/admin?msg=smtp_saved#email", status_code=303)
+
+
+@app.post("/admin/footer")
+def admin_footer(
+    request: Request,
+    footer_impressum: str = Form(""),
+    footer_datenschutz: str = Form(""),
+    footer_freitext: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Impressum, Datenschutz und Freitext im Footer (Issue #51)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.footer_impressum = footer_impressum.strip() or None
+    settings.footer_datenschutz = footer_datenschutz.strip() or None
+    settings.footer_freitext = footer_freitext.strip() or None
+    db.commit()
+    rechtliches.cache_leeren()
+    return RedirectResponse("/admin?msg=footer_saved#footer", status_code=303)
 
 
 @app.post("/admin/smtp/test")
