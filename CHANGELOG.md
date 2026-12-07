@@ -3,6 +3,15 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.21 (2026-12-07)
+- Neue Seite „Jahresrückblick“ (über die Statistiken): Einsätze und Übungen, Stunden, Vergleich zum Vorjahr, Arten, Monate, Uhrzeiten, Nachtalarme, längster Einsatz, Atemschutz, Karte des Jahres und neue Einträge aus der Personalakte (Issue #43)
+- Den Rückblick gibt es für jedes Jahr als PDF zum Herunterladen, erzeugt auf dem Server mit WeasyPrint; die Karte im PDF ist ein Bild aus OpenStreetMap-Kacheln mit den Einsatzorten
+- In der ersten Januarwoche kommt der Rückblick fürs Vorjahr automatisch als PDF über die Kanäle aus dem Profil und per Mail an den Report-Empfänger, je Mandant einmal
+- Neuer Benachrichtigungskanal E-Mail: Jeder Benutzer trägt im Profil seine Adresse ein und bekommt Wochenreport, Erinnerungen und Rückblick dann auch per Mail
+- Der Elite-Admin stellt den E-Mail-Server (SMTP) jetzt unter „E-Mail“ in seiner Oberfläche ein und kann eine Testmail schicken; ohne Eintrag gelten weiter die SMTP-Werte aus der .env
+- Telegram und Signal verschicken Anhänge mit, der Jahresrückblick kommt dort als PDF-Datei
+- Im Profil gibt es „Jahresrückblick testweise an mich schicken“
+
 ## 1.20 (2026-12-07)
 - Neues Menü „Übungen“ mit eigener Liste, getrennt von den Einsätzen: Thema, Beginn, Ende, Art (Übungsdienst, Atemschutzübung, Einsatzübung, Sonderdienst, Sonstiges), Ort, Funktion, Atemschutz und Bemerkung (Issue #42)
 - Fotos zur Übung wie beim Einsatz, gespeichert im Bildordner des Mandanten unter uebungen/

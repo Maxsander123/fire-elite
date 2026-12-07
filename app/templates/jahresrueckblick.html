@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Jahresrückblick {{ r.jahr }}{% endblock %}
+{% block content %}
+<style>{% include "_rueckblick.css" %}</style>
+<p class="no-print"><a href="/statistiken">&larr; Statistiken</a></p>
+<div class="rb-kopf">
+  <div>
+    <h1 style="margin:0;">Jahresrückblick</h1>
+    <div class="rb-name">{{ r.name or "" }}{% if r.name and r.feuerwehr %} · {% endif %}{{ r.feuerwehr or "" }}</div>
+  </div>
+  <div class="rb-jahr">{{ r.jahr }}</div>
+</div>
+
+<form method="get" action="/jahresrueckblick" class="range-picker no-print">
+  <label>Jahr
+    <select name="jahr" onchange="this.form.submit()">
+      {% for j in jahre %}<option value="{{ j }}" {{ "selected" if j == r.jahr }}>{{ j }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="actions">
+    <a class="btn" href="/jahresrueckblick/{{ r.jahr }}.pdf">Als PDF herunterladen</a>
+    {% if pdf_error %}<span class="muted small">{{ pdf_error }}</span>{% endif %}
+  </div>
+</form>
+
+<section class="panel full-panel">
+{% set web = true %}
+{% include "_rueckblick_inhalt.html" %}
+</section>
+<p class="muted small no-print">Am 1. Januar kommt der Rückblick fürs Vorjahr automatisch als PDF über die Kanäle aus deinem
+  <a href="/profile#benachrichtigungen">Profil</a>.</p>
+{% endblock %}
+
+{% block scripts %}
+{% if r.points %}
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/leaflet.markercluster/MarkerCluster.css">
+<link rel="stylesheet" href="/static/vendor/leaflet.markercluster/MarkerCluster.Default.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/vendor/leaflet.markercluster/leaflet.markercluster.js"></script>
+<script src="/static/einsatz-map.js"></script>
+<script>
+(function () {
+  var pts = {{ points_json | safe }}, colors = {};
+  pts.forEach(function (p) { colors[p.art] = p.color; });
+  var view = einsatzMapOverview(document.getElementById("rb-map"), pts.map(function (p) {
+    return { id: p.id, nummer: p.nummer, datum: p.datum, art: p.art, stichwort: p.stichwort, ort: "", lat: p.lat, lon: p.lon };
+  }), colors);
+  view.show(Object.keys(colors));
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,70 @@
+{# Inhalt des Jahresrückblicks (Issue #43). Erwartet r (jahresrueckblick.data) und web (bool). #}
+{% macro bars(items, color=None) %}
+  {% for b in items %}
+  <div class="rb-bar">
+    <span class="rb-bar-label">{{ b.label }}</span>
+    <span class="rb-bar-track"><span class="rb-bar-fill" style="width: {{ b.pct }}%;{% if b.color or color %} background: {{ b.color or color }};{% endif %}"></span></span>
+    <span class="rb-bar-count">{{ b.count }}</span>
+  </div>
+  {% endfor %}
+{% endmacro %}
+<div class="rb-kacheln">
+  <div class="rb-kachel"><div class="rb-wert">{{ r.einsaetze }}</div>
+    <div class="rb-label">Einsätze{% if r.vorjahr %} ({{ "%+d"|format(r.einsaetze - r.vorjahr) }} zum Vorjahr){% endif %}</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.einsatz_stunden|string|replace(".", ",") }} h</div><div class="rb-label">im Einsatz</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.uebungen }}</div><div class="rb-label">Übungen, {{ r.uebung_stunden|string|replace(".", ",") }} h</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.gesamt_stunden|string|replace(".", ",") }} h</div><div class="rb-label">Dienststunden gesamt</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.nacht }}</div><div class="rb-label">Nachtalarme (22–6 Uhr)</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.wochenende }}</div><div class="rb-label">Einsätze am Wochenende</div></div>
+  <div class="rb-kachel"><div class="rb-wert">{{ r.agt_minuten }} min</div>
+    <div class="rb-label">unter Atemschutz ({{ r.agt_einsaetze }} {{ "Einsatz" if r.agt_einsaetze == 1 else "Einsätze" }}, {{ r.agt_uebungen }} {{ "Übung" if r.agt_uebungen == 1 else "Übungen" }})</div></div>
+  <div class="rb-kachel">
+    {% if r.laengster %}
+    <div class="rb-wert">{{ r.laengster.dauer }}</div>
+    <div class="rb-label">längster Einsatz: #{{ r.laengster.nummer }} am {{ r.laengster.datum }}{% if r.laengster.stichwort %}, {{ r.laengster.stichwort }}{% endif %}</div>
+    {% else %}<div class="rb-wert">–</div><div class="rb-label">längster Einsatz</div>{% endif %}
+  </div>
+</div>
+
+{% if r.einsaetze %}
+<div class="rb-grid">
+  <div class="rb-block"><h3>Einsätze nach Art</h3>{{ bars(r.arten) }}</div>
+  <div class="rb-block"><h3>Einsätze je Monat</h3>{{ bars(r.monate) }}</div>
+  <div class="rb-block"><h3>Uhrzeit der Alarmierung</h3>{{ bars(r.tageszeit) }}</div>
+  <div class="rb-block"><h3>Wochentage</h3>{{ bars(r.wochentage) }}
+    {% if r.staerkster_tag %}<p class="rb-hinweis">Meiste Einsätze an einem Tag: {{ r.staerkster_tag.count }} am {{ r.staerkster_tag.datum }}.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if r.points %}
+<div class="rb-block" style="margin-bottom:1rem;">
+  <h3>Karte des Jahres</h3>
+  {% if web %}
+  <div id="rb-map" class="einsatz-map" style="height: 380px;"></div>
+  {% elif karte %}
+  <div class="rb-karte" style="width: {{ karte.w }}px; height: {{ karte.h }}px;">
+    {% for t in karte.tiles %}<img src="{{ t.src }}" style="left: {{ t.left }}px; top: {{ t.top }}px;" alt="">{% endfor %}
+    <svg width="{{ karte.w }}" height="{{ karte.h }}" viewBox="0 0 {{ karte.w }} {{ karte.h }}" xmlns="http://www.w3.org/2000/svg">
+      {% for d in karte.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="6" fill="{{ d.color }}" stroke="#fff" stroke-width="2"/>{% endfor %}
+    </svg>
+  </div>
+  <div class="rb-quelle">{% if karte.tiles %}Kartendaten © OpenStreetMap-Mitwirkende{% else %}Kartenhintergrund war beim Erstellen nicht erreichbar{% endif %}</div>
+  {% endif %}
+  {% if r.ohne_position %}<p class="rb-hinweis">{{ r.ohne_position }} Einsätze ohne Position sind nicht auf der Karte.</p>{% endif %}
+</div>
+{% endif %}
+
+<div class="rb-grid">
+  <div class="rb-block">
+    <h3>Personalakte {{ r.jahr }}</h3>
+    {% if r.akte %}
+    <ul class="rb-liste">{% for e in r.akte %}<li>{{ e.datum }}: {{ e.titel }} <span class="rb-hinweis">({{ e.bereich }})</span></li>{% endfor %}</ul>
+    {% else %}<p class="rb-hinweis">Keine neuen Lehrgänge, Beförderungen oder Ehrungen eingetragen.</p>{% endif %}
+  </div>
+  <div class="rb-block">
+    <h3>Atemschutz</h3>
+    <p class="rb-hinweis" style="margin:0;">{{ r.atemschutz_nachweise }} Nachweise (G26, UVV, Übungen …) in diesem Jahr,
+      {{ r.agt_einsaetze }} {{ "Realeinsatz" if r.agt_einsaetze == 1 else "Realeinsätze" }} und {{ r.agt_uebungen }} {{ "Übung" if r.agt_uebungen == 1 else "Übungen" }} unter Atemschutz.</p>
+  </div>
+</div>

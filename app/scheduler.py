@@ -121,6 +121,14 @@ def run_atemschutz_reminders(tenant_ids=None):
             db.close()
 
 
+def run_jahresrueckblick():
+    """Jahresrückblick (Issue #43), siehe jahresrueckblick.run_yearly."""
+    import jahresrueckblick
+    from main import APP_VERSION
+
+    jahresrueckblick.run_yearly(APP_VERSION)
+
+
 def run_backup_job():
     db = tenancy.tenant_session(None)  # globale Einstellungen
     try:
@@ -171,6 +179,13 @@ def reschedule(scheduler: BackgroundScheduler):
         run_atemschutz_reminders,
         CronTrigger(hour=8, minute=0, timezone=TZ),
         id="atemschutz_reminders",
+        replace_existing=True,
+    )
+
+    scheduler.add_job(
+        run_jahresrueckblick,
+        CronTrigger(hour=9, minute=0, timezone=TZ),
+        id="jahresrueckblick",
         replace_existing=True,
     )
 

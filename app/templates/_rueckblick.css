@@ -1,0 +1,22 @@
+/* Jahresrückblick (Issue #43): gilt für Seite und PDF */
+.rb-kopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
+.rb-jahr { font-size: 2.6rem; font-weight: 800; color: var(--accent, #e0512f); line-height: 1; }
+.rb-name { color: var(--text-muted, #5f6570); }
+.rb-kacheln { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7rem; margin-bottom: 1rem; }
+.rb-kachel { border: 1px solid var(--border, #d9dce1); border-radius: 8px; padding: 0.7rem 0.8rem; }
+.rb-wert { font-size: 1.6rem; font-weight: 700; }
+.rb-label { font-size: 0.8rem; color: var(--text-muted, #5f6570); }
+.rb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1.4rem; margin-bottom: 1rem; }
+.rb-block h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
+.rb-bar { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; margin: 0.12rem 0; }
+.rb-bar-label { width: 6.5rem; flex: none; color: var(--text-muted, #5f6570); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-bar-track { display: block; flex: 1; height: 0.7rem; background: var(--border, #eceef1); border-radius: 3px; overflow: hidden; }
+.rb-bar-fill { display: block; height: 100%; background: var(--accent, #e0512f); }
+.rb-bar-count { width: 2rem; text-align: right; flex: none; }
+.rb-liste { margin: 0; padding-left: 1.1rem; font-size: 0.9rem; }
+.rb-liste li { margin: 0.15rem 0; }
+.rb-karte { position: relative; overflow: hidden; border: 1px solid var(--border, #d9dce1); border-radius: 8px; background: #e8ecef; }
+.rb-karte img { position: absolute; width: 256px; height: 256px; }
+.rb-karte svg { position: absolute; left: 0; top: 0; }
+.rb-quelle { font-size: 0.7rem; color: var(--text-muted, #5f6570); margin-top: 0.2rem; }
+.rb-hinweis { font-size: 0.8rem; color: var(--text-muted, #5f6570); }

@@ -60,6 +60,8 @@ class User(Base):
     phone = Column(String(20), nullable=True)
     # Chat-ID nach „Telegram verbinden“ im Profil
     telegram_chat_id = Column(String(32), nullable=True)
+    # E-Mail-Adresse für Benachrichtigungen (Issue #43)
+    email = Column(String(255), nullable=True)
     # eingeschaltete Benachrichtigungskanäle, kommagetrennt (z.B. "telegram,signal"), siehe notifier.py
     notify_channels = Column(String(255), nullable=False, default="", server_default="")
 
@@ -176,6 +178,16 @@ class Settings(Base):
     admin_email = Column(String(255), nullable=True)
     # Bundesland für Dienstgrade/Funktionen der Personalakte (Issue #41): RP, BW
     bundesland = Column(String(4), nullable=True)
+
+    # SMTP-Server, nur in der globalen Zeile (Elite-Admin, Issue #43); leer = .env
+    smtp_host = Column(String(255), nullable=True)
+    smtp_port = Column(Integer, nullable=True)
+    smtp_user = Column(String(255), nullable=True)
+    smtp_password = Column(String(255), nullable=True)
+    smtp_from = Column(String(255), nullable=True)
+    smtp_tls = Column(String(8), nullable=True)  # starttls, ssl, none
+    # Jahresrückblick (Issue #43): zuletzt automatisch verschicktes Jahr je Mandant
+    rueckblick_gesendet = Column(Integer, nullable=True)
 
     # Zeitplan (jeweils "HH:MM", 24h)
     weekly_report_day = Column(String(3), nullable=False, default="mon")  # mon..sun
