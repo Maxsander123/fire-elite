@@ -3,6 +3,12 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.24 (2026-12-07)
+- README neu gestaltet: Logo, Kurzbeschreibung und Links oben, Abschnitt „Warum Fire Elite?“, Funktionen als Übersichtstabelle
+- Screenshots von Dashboard, Statistiken, Jahresrückblick, Einsätzen, Übungen, Personalakte und Atemschutzpass, hell, dunkel und auf dem Handy, alle mit erfundenen Demodaten
+- Neuer Abschnitt „Wer steckt hinter Fire Elite?“ mit der Geschichte von der Tabelle über MariaDB, Grafana und PostgreSQL bis zu Fire Elite
+- README verlinkt die Dokumentation für Benutzer, Elite-Admin und SysAdmin
+
 ## 1.23 (2026-12-07)
 - Neue Dokumentation unter /docs, gebaut mit MkDocs (Material): Handbuch für Benutzer, für den Elite-Admin und für den Server-Betrieb mit Installation, .env, Reverse-Proxy, Updates und Backups (Issue #50)
 - Unten auf jeder Seite führt „Hilfe zu dieser Seite“ direkt zum passenden Kapitel der Doku, daneben steht ein Link zur ganzen Doku
