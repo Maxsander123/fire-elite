@@ -1,0 +1,87 @@
+# Dokumentation von Fire Elite (Issue #50)
+# Wird beim Docker-Build mit MkDocs gebaut und von der App unter /docs ausgeliefert.
+# Lokal ansehen: pip install -r docs/requirements.txt && mkdocs serve
+site_name: Fire Elite Dokumentation
+site_description: Handbuch für Benutzer, Elite-Admin und Server-Betrieb
+repo_url: https://github.com/siliconserver/fire-elite
+repo_name: siliconserver/fire-elite
+edit_uri: edit/main/docs/
+copyright: Fire Elite · MIT-Lizenz
+
+theme:
+  name: material
+  language: de
+  # Keine Google Fonts: die Doku lädt nichts von fremden Servern
+  font: false
+  favicon: assets/favicon.png
+  logo: assets/logo.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: red
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Dunkles Design
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: red
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Helles Design
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search:
+      lang: de
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.keys
+
+nav:
+  - Start: index.md
+  - Benutzer:
+      - benutzer/index.md
+      - Anmelden: benutzer/anmelden.md
+      - Dashboard: benutzer/dashboard.md
+      - Einsätze: benutzer/einsaetze.md
+      - CSV-Import: benutzer/csv-import.md
+      - Übungen: benutzer/uebungen.md
+      - Statistiken: benutzer/statistiken.md
+      - Jahresrückblick: benutzer/jahresrueckblick.md
+      - Karte: benutzer/karte.md
+      - Personalakte: benutzer/personalakte.md
+      - Atemschutzpass: benutzer/atemschutzpass.md
+      - Fahrzeuge: benutzer/fahrzeuge.md
+      - Profil: benutzer/profil.md
+      - Einstellungen (Admin): benutzer/einstellungen.md
+      - Über Elite: benutzer/ueber-elite.md
+      - Als App aufs Handy: benutzer/handy-app.md
+  - Elite-Admin:
+      - elite-admin/index.md
+      - Mandanten: elite-admin/mandanten.md
+      - E-Mail-Server: elite-admin/email.md
+      - Backups: elite-admin/backups.md
+      - Footer: elite-admin/footer.md
+  - Server-Betrieb:
+      - sysadmin/index.md
+      - Konfiguration (.env): sysadmin/konfiguration.md
+      - Reverse-Proxy und HTTPS: sysadmin/reverse-proxy.md
+      - Aktualisieren: sysadmin/aktualisieren.md
+      - Daten und Backups: sysadmin/daten.md
+      - Telegram und Signal: sysadmin/benachrichtigungen.md
+      - Doku bauen: sysadmin/doku.md

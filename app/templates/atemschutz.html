@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Atemschutzpass{% endblock %}
+{% block content %}
+{% from "_pdf_button.html" import pdf_button %}
+<h1>Atemschutzpass
+  {{ pdf_button("Atemschutzpass " ~ (akte.name or "") ~ " – " ~ today.strftime("%d.%m.%Y")) }}</h1>
+
+<!-- ============ TAUGLICHKEIT ============ -->
+<section class="panel full-panel">
+  <div class="ampel-head ampel-{{ overall.state }}">
+    <span class="ampel-dot"></span>
+    <div>
+      <div class="ampel-title">{{ overall.text }}</div>
+      <div class="muted small">Stand {{ fmt(today) }}{% if akte.name %} · {{ akte.name }}{% endif %}</div>
+    </div>
+  </div>
+  <div class="checks">
+    {% for c in checks %}
+    <div class="check check-{{ c.state }}">
+      <span class="ampel-dot"></span>
+      <div>
+        <strong>{{ c.label }}</strong>
+        <div class="muted small">{{ c.text }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="muted small no-print">Rot: fehlt oder abgelaufen, damit nicht tauglich. Gelb: läuft in den nächsten
+    3 Monaten ab bzw. ist für dieses Jahr noch offen. Erinnerungen kommen 3 Monate vor Ablauf und beim Ablauf
+    über die Kanäle aus deinem Profil und per Mail an den Empfänger des Wochenreports.</p>
+</section>
+
+<!-- ============ STAMMDATEN ============ -->
+<section id="stammdaten" class="panel full-panel">
+  <h2>Geräteträger
+    <a class="btn btn-secondary btn-sm no-print" href="/personalakte#stammdaten">In der Personalakte bearbeiten</a></h2>
+  <div class="detail-grid">
+    <div><span class="label">Name</span>{{ akte.name or "—" }}</div>
+    <div><span class="label">Geburtsdatum</span>{{ fmt(akte.geburtsdatum) }}</div>
+    <div><span class="label">Feuerwehr</span>{{ akte.feuerwehr or "—" }}</div>
+    <div><span class="label">AGT-Lehrgang</span>{{ fmt(lehrgaenge[0]) }}</div>
+    <div><span class="label">CSA-Lehrgang</span>{{ fmt(lehrgaenge[1]) }}</div>
+  </div>
+</section>
+
+<!-- ============ EINTRÄGE ============ -->
+<section id="eintraege" class="panel full-panel">
+  <h2>Einträge <span class="count">{{ eintraege|length }}</span>
+    {% if user.role.value == "admin" %}<a class="btn no-print" href="/personalakte#atemschutz">+ Neuer Eintrag in der Personalakte</a>{% endif %}</h2>
+  <p class="muted small no-print">G26, UVV, Belastungsübungen, Einsatzübungen und Fortbildungen trägst du in der
+    Personalakte ein. Realeinsätze und Übungen kommen automatisch aus den Einsätzen und Übungen (Funktion AGT, angeschnauft).</p>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datum</th><th>Art</th><th>Ort</th><th>Gerät</th><th>Dauer</th><th>Bemerkung</th>
+</tr></thead>
+    <tbody>
+    {% for e in eintraege %}
+      <tr>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>{% if e.einsatz_id %}<a href="/einsaetze/{{ e.einsatz_id }}">{{ e.art_label }} #{{ e.einsatz_nummer }}</a>{% elif e.uebung_id %}<a href="/uebungen/{{ e.uebung_id }}">{{ e.art_label }} (Übung)</a>{% else %}{{ e.art_label }}{% endif %}
+          {% if e.gueltig_bis %}<div class="muted small">gültig bis {{ fmt(e.gueltig_bis) }}</div>{% endif %}</td>
+        <td>{{ e.ort or "—" }}</td>
+        <td>{{ e.geraet or "—" }}</td>
+        <td>{{ (e.dauer_min ~ " min") if e.dauer_min else "—" }}</td>
+        <td>{{ e.bemerkung or "" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">Noch keine Einträge.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

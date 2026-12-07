@@ -14,6 +14,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      default:
+        # Eindeutiger Name für DATABASE_URL: „db“ allein kann in einem Docker-Netz,
+        # das mehrere Stacks teilen (z.B. mit dem Reverse-Proxy), auf fremde
+        # Datenbanken zeigen. Dann scheitern Verbindungen zufällig am Passwort.
+        aliases:
+          - fire-elite-db
 
   app:
     # Fertiges Image aus der GitHub Container Registry (`docker compose pull`),
@@ -30,14 +37,36 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ELITE_ADMIN_USERNAME: ${ELITE_ADMIN_USERNAME:-elite}
+      ELITE_ADMIN_PASSWORD: ${ELITE_ADMIN_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       SMTP_FROM: ${SMTP_FROM}
       SMTP_USE_TLS: ${SMTP_USE_TLS}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SIGNAL_API_URL: ${SIGNAL_API_URL:-}
+      SIGNAL_NUMBER: ${SIGNAL_NUMBER:-}
+      DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-49}
     volumes:
       # DB-Dumps landen dauerhaft im Projektordner unter ./data/backups
       - ./data/backups:/data/backups
+      # Erinnerungsbilder zu den Einsätzen (data/pictures/mandant-<id>/Jahr/Monat/Tag/Nummer-Stichwort)
+      - ./data/pictures:/data/pictures
     ports:
       - "8086:8000"
+
+  # Optional: Versand per Signal. Startet nur mit `docker compose --profile signal up -d`.
+  signal:
+    image: bbernhard/signal-cli-rest-api:latest
+    profiles: ["signal"]
+    restart: unless-stopped
+    environment:
+      MODE: json-rpc
+    volumes:
+      # Signal-Konto (Schlüssel) dauerhaft im Projektordner
+      - ./data/signal:/home/.local/share/signal-cli
+    ports:
+      # nur lokal erreichbar, für das einmalige Verknüpfen per QR-Code
+      - "127.0.0.1:8087:8080"

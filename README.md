@@ -1,32 +1,79 @@
-# Fire Elite (Feuerwehr Einsatz- Logbuch für Individuelle Tätigkeits- und Erfassung)
+<p align="center">
+  <img src="app/static/logo.png" width="180" height="180" alt="Fire-Elite-Logo">
+</p>
 
-Fire Elite ist ein persönliches Einsatzbuch für Feuerwehrleute. Du trägst deine
-Einsätze im Browser ein (am PC oder auf dem Handy) und bekommst eine Übersicht,
-wie oft, wie lange und in welcher Funktion du im Einsatz warst. Alles läuft auf
-deinem eigenen Server, die Daten bleiben bei dir.
+<h1 align="center">Fire Elite</h1>
+
+<p align="center">
+  <strong>Dein persönliches Einsatzbuch für die Feuerwehr.</strong><br>
+  Einsätze, Übungen, Personalakte und Atemschutzpass an einem Ort, mit Statistiken, die sich von allein rechnen.<br>
+  Selbst gehostet, im Browser am PC wie am Handy, Open Source.
+</p>
+
+<p align="center">
+  <a href="https://github.com/siliconserver/fire-elite/releases/latest"><strong>Neueste Version</strong></a> ·
+  <a href="#auf-dem-eigenen-server-starten">Installation</a> ·
+  <a href="docs/index.md">Dokumentation</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/siliconserver/fire-elite/issues">Wünsche &amp; Fehler</a> ·
+  <a href="#wer-steckt-hinter-fire-elite">Über mich</a>
+</p>
+
+<p align="center"><sub><b>F</b>euerwehr <b>E</b>insatz-<b>L</b>ogbuch für <b>I</b>ndividuelle <b>T</b>ätigkeits- und <b>E</b>rfassung</sub></p>
+
+![Dashboard von Fire Elite mit Einsatzzeit, Einsatzarten, Funktionen und Fahrzeugen](bilder/dashboard.webp)
+
+## Warum Fire Elite?
+
+Den Einsatzbericht schreibt die Wehr, aber deine eigene Bilanz führt niemand für dich. Wie oft wurdest du dieses Jahr alarmiert? Wie viele Stunden warst du im Einsatz und bei Übungen? Wann warst du zuletzt unter Atemschutz, und wann läuft die G26 ab? Fire Elite beantwortet das auf einen Blick: Du trägst Einsätze und Übungen ein, pflegst Personalakte und Atemschutzpass, und die Auswertungen kommen von allein. Fire Elite läuft im Browser, am PC wie am Handy, lässt sich als App auf den Startbildschirm legen und läuft auf deinem eigenen Server. Die Daten bleiben bei dir.
 
 ## Funktionen
 
-- **Einsätze erfassen**: Nummer, Beginn und Ende, Ort, Einsatzart (TH, Brand,
-  Dienstleistung, Gefahrstoffe), Funktion (TM, AGT, MA, FEZ, GF, EL), Fahrzeug,
-  Alarmierungsstichwort, Atemschutz (angeschnauft, PA/Filter/CSA) und Bemerkungen.
-  Wer nicht eingesetzt war, wird automatisch als „In Bereitstellung“ geführt.
-- **Einsätze nachtragen**: Wird eine schon vergebene Einsatznummer eingetragen,
-  rücken alle folgenden Nummern automatisch eins weiter.
-- **Dashboard**: Einsatzzeit gesamt und im Schnitt, Anzahl Einsätze, Diagramme zu
-  Einsatzarten, Funktionen, Fahrzeugen, Orten, Stichworten, Atemschutz und
-  Einsätzen pro Monat. Der Zeitraum ist frei wählbar (heute, letzte 30 Tage,
-  dieses Jahr, eigener Von/Bis-Zeitraum …).
-- **Eigene Fahrzeuge**: Die Liste der Einsatzmittel passt du an deine Wache an.
-- **CSV-Import**: Bestehende Einsätze aus einer Tabelle übernehmen (Format siehe unten).
-- **Wochenreport per E-Mail**: Einmal pro Woche eine Zusammenfassung der letzten
-  sieben Tage. Tag, Uhrzeit, Empfänger und Text stellst du selbst ein.
-- **Backups**: Tägliche Sicherung der Datenbank, dazu manuelle Sicherung,
-  Download und Wiederherstellung direkt in der Weboberfläche.
-- **Benutzer und Rollen**: Admins dürfen alles, Viewer nur lesen. Optional
-  Zwei-Faktor-Anmeldung mit einer Authenticator-App (Google Authenticator, Authy …).
-- **App fürs Handy**: Im Browser „Zum Home-Bildschirm hinzufügen“, dann startet
-  Fire Elite wie eine eigene App im Vollbild.
+| | |
+|---|---|
+| **Einsätze erfassen** | Nummer, Beginn und Ende, Ort und Adresse, Einsatzart (TH, Brand, Dienstleistung, Gefahrstoffe), Funktion (TM, AGT, MA, FEZ, GF, EL), Fahrzeug, Stichwort, Atemschutz (PA, Filter, CSA) und Bemerkungen. Wer nicht eingesetzt war, wird als „In Bereitstellung“ geführt. Wird eine vergebene Nummer nachgetragen, rücken alle folgenden automatisch eins weiter. |
+| **Dashboard & Statistiken** | Einsatzzeit gesamt und im Schnitt, Einsatzarten, Funktionen, Fahrzeuge, Orte und Stichworte. Dazu Wochentage, Monate, Uhrzeiten, ein Kalender der Einsatztage, Einsatzdauer, Nacht- und Wochenendanteil, längste Serie und Pause. Der Zeitraum ist frei wählbar. |
+| **Übungen** | Eigene Liste mit Thema, Art, Dauer und Fotos. Dienststunden für Einsätze, Übungen und gesamt, AGT-Übungen zählen im Atemschutzpass. |
+| **Jahresrückblick** | Seite und PDF je Jahr mit Vergleich zum Vorjahr, kommt im Januar automatisch per Telegram, Signal oder E-Mail. |
+| **Einsatzkarte** | Adresse über OpenStreetMap suchen, Stecknadel verschieben, Karte im Einsatzdetail und im PDF. Das Menü „Karte“ zeigt alle Einsätze auf einen Blick. |
+| **Personalakte** | Foto, Lehrgänge mit Nachweisen, Führerscheine mit Ablauf-Erinnerung, Beförderungen, Funktionen und Ehrungen. Dienstgrade, Funktionen und Ehrenzeichen für alle 16 Bundesländer vorbelegt. |
+| **Atemschutzpass** | Tauglichkeit als Ampel aus Lehrgang, G26, Belastungsübung, UVV und Einsatz oder Übung. Realeinsätze kommen automatisch aus den Einsätzen, Erinnerungen vor Ablauf, Export als PDF. |
+| **Erinnerungsbilder** | Beliebig viele Fotos pro Einsatz und Übung, unverändert gespeichert und nur nach Anmeldung sichtbar. |
+| **Wochenreport & Benachrichtigungen** | Wöchentliche Zusammenfassung per E-Mail, Telegram oder Signal. Tag, Uhrzeit und Text stellst du selbst ein. |
+| **Export & Import** | Statistiken, Dashboard, Listen und einzelne Einsätze als PDF, Einsätze und Übungen als CSV. Bestehende Einsätze per CSV übernehmen. |
+| **Mandanten** | Mehrere Personen auf einem Server, jede mit eigenen Einsätzen, Fahrzeugen, Einstellungen, Benutzern und Bildern. Der Elite-Admin verwaltet Mandanten und Backups, sieht aber keine Daten der Mandanten. |
+| **Benutzer & Sicherheit** | Admins und Viewer je Mandant, Zwei-Faktor-Anmeldung mit einer Authenticator-App (Google Authenticator, Authy …). |
+| **Backups** | Tägliche Sicherung von Datenbank und Bildern, dazu manuelle Sicherung, Download und Wiederherstellung in der Weboberfläche. |
+| **Updates** | „Über Elite“ zeigt alle Versionen mit Commits und meldet, wenn eine neuere Version auf GitHub liegt. |
+
+Hell- und Dunkelmodus, eine eigene Akzentfarbe je Benutzer und die Installation als App auf dem Handy sind selbstverständlich.
+
+<p align="center">
+  <img src="bilder/statistiken-dunkel.webp" width="49%" alt="Statistiken in dunkler Darstellung mit Dienststunden je Monat">
+  <img src="bilder/jahresrueckblick-dunkel.webp" width="49%" alt="Jahresrückblick 2026 mit Einsätzen, Übungen und Nachtalarmen">
+</p>
+<p align="center">
+  <img src="bilder/einsaetze.webp" width="49%" alt="Einsatzliste mit Nummer, Zeit, Ort, Art, Funktion und Fahrzeug">
+  <img src="bilder/uebungen-dunkel.webp" width="49%" alt="Liste der Übungen in dunkler Darstellung">
+</p>
+<p align="center">
+  <img src="bilder/personalakte.webp" width="49%" alt="Personalakte mit Lehrgängen, Führerscheinen und Laufbahn">
+  <img src="bilder/atemschutzpass.webp" width="49%" alt="Atemschutzpass mit Ampel für Lehrgang, G26, Belastungsübung und UVV">
+</p>
+<p align="center">
+  <img src="bilder/handy-dashboard.webp" width="24%" alt="Dashboard auf dem Handy">
+  <img src="bilder/handy-atemschutz.webp" width="24%" alt="Atemschutzpass auf dem Handy">
+</p>
+
+<p align="center"><sub>Alle Screenshots zeigen erfundene Demodaten.</sub></p>
+
+## Dokumentation
+
+Die ausführliche Anleitung liegt in [`docs/`](docs/index.md) und ist in jeder Installation unter `/docs` erreichbar. Unten auf jeder Seite der App führt „Hilfe zu dieser Seite“ direkt zum passenden Abschnitt.
+
+- [Benutzer](docs/benutzer/index.md): Einsätze, Übungen, Statistiken, Personalakte, Atemschutzpass und Profil
+- [Elite-Admin](docs/elite-admin/index.md): Mandanten, E-Mail-Server, Backups, Impressum und Datenschutz
+- [Server-Betrieb](docs/sysadmin/index.md): Installation, `.env`, Reverse-Proxy, Updates, Daten, Telegram und Signal
 
 ## Auf dem eigenen Server starten
 
@@ -43,10 +90,16 @@ Du brauchst einen Server (oder Raspberry Pi, NAS …) mit
    cp .env.example .env
    ```
    In der `.env` mindestens diese Werte ändern:
-   - `POSTGRES_PASSWORD` (und dasselbe Passwort in `DATABASE_URL`)
+   - `POSTGRES_PASSWORD` (und dasselbe Passwort in `DATABASE_URL`). Als Host in
+     `DATABASE_URL` steht `fire-elite-db`. Bitte so lassen und nicht `db` nehmen: Hängt
+     der Stack in einem Netz mit anderen Stacks, kann `db` auf deren Datenbank zeigen.
    - `SECRET_KEY`: ein langer Zufallswert, z. B. aus `openssl rand -hex 32`
-   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login
-   - `SMTP_*` und `ADMIN_EMAIL`, falls du den Wochenreport per Mail willst
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`: dein Login (Admin des ersten Mandanten)
+   - `ELITE_ADMIN_USERNAME` / `ELITE_ADMIN_PASSWORD`: Login für die Verwaltung von Mandanten und Backups
+   - `SMTP_*` und `ADMIN_EMAIL`, falls du Mails willst (den SMTP-Server kann der Elite-Admin
+     seit 1.21 auch in der Oberfläche unter „E-Mail“ eintragen, das hat dann Vorrang)
+   - `TELEGRAM_BOT_TOKEN` bzw. `SIGNAL_*`, falls du den Report per Messenger willst
+     (siehe [Benachrichtigungen per Telegram, Signal und E-Mail](#benachrichtigungen-per-telegram-signal-und-e-mail))
 
 3. **Starten**:
    ```bash
@@ -77,18 +130,70 @@ Alles liegt im Ordner `data/` neben der `docker-compose.yml`:
 ```
 data/
   postgres/   # die Datenbank
-  backups/    # tägliche und manuelle Backups (.sql.gz)
+  backups/    # tägliche und manuelle Backups (.tar mit Datenbank und Bildern)
+  pictures/   # Erinnerungsbilder, je Mandant unter mandant-<id>/Jahr/Monat/Tag/Nummer-Stichwort
+  signal/     # nur bei Signal: das verknüpfte Signal-Konto
 ```
 
 Für einen Umzug auf einen anderen Server kopierst du den ganzen Ordner
 (inklusive `data/` und `.env`) und startest dort mit `docker compose up -d`.
 
-## Automatisierte Installation
+## Benachrichtigungen per Telegram, Signal und E-Mail
 
-Terraform- und Ansible-Dateien für AlmaLinux und Debian liegen in
-[deploy/](deploy/README.md). Ansible richtet neue und vorhandene VPS ein.
-Terraform-Beispiele für das Anlegen neuer Server gibt es für Hetzner Cloud,
-IONOS Cloud und Contabo.
+Zusätzlich zur E-Mail an den Admin kann jede Person Wochenreport, Erinnerungen und
+Jahresrückblick per Telegram, Signal oder E-Mail bekommen. Alle drei sind kostenlos;
+für E-Mail braucht es nur einen SMTP-Server (beim Elite-Admin unter „E-Mail“ oder in der `.env`). Ein Kanal, für den in der
+`.env` nichts eingetragen ist, ist ausgeschaltet und erscheint im Profil
+ausgegraut. Nach jeder Änderung an der `.env`: `docker compose up -d`.
+
+Jede Person schaltet die Kanäle selbst im **Profil** unter „Benachrichtigungen“
+ein und kann dort mit „Wochenreport testweise an mich schicken“ prüfen, ob es
+klappt. Die Handynummer kann auch ein Admin unter **Einstellungen →
+Benutzerverwaltung** eintragen. Nummern dürfen mit `0` (Deutschland, andere
+Länder über `DEFAULT_COUNTRY_CODE`), `0049` oder `+49` eingegeben werden.
+
+### Telegram
+
+1. In Telegram den [@BotFather](https://t.me/BotFather) öffnen, `/newbot`
+   schicken und Namen und Benutzernamen für den Bot vergeben (z. B. `MeineWacheEliteBot`).
+2. Den Token, den der BotFather schickt, in die `.env` eintragen:
+   ```
+   TELEGRAM_BOT_TOKEN=123456789:ABC...
+   ```
+3. Jede Person öffnet im Profil den Link „Bot in Telegram öffnen“, tippt dort
+   auf „Start“ und klickt danach in Elite auf „Telegram verbinden“.
+   Ein Bot kann niemanden über die Handynummer anschreiben, deshalb ist dieser
+   Schritt nötig. Die „Start“-Nachricht muss innerhalb von 24 Stunden verbunden werden.
+
+### Signal
+
+Signal hat keine offizielle Schnittstelle. Elite nutzt dafür den Container
+[signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api), der in
+der `docker-compose.yml` schon vorbereitet ist und nur bei Bedarf startet.
+
+1. Signal-Container starten:
+   ```bash
+   docker compose --profile signal up -d
+   ```
+2. Ein Signal-Konto als Absender verknüpfen: Auf dem Server
+   `http://localhost:8087/v1/qrcodelink?device_name=fire-elite` im Browser öffnen
+   (oder per SSH-Tunnel, der Port ist nur lokal erreichbar) und den QR-Code in
+   der Signal-App unter **Einstellungen → Verknüpfte Geräte** scannen.
+   Die Nachrichten kommen dann von dieser Nummer. Wer dafür nicht seine eigene
+   Nummer nehmen will, verknüpft ein Zweithandy oder eine eigene Signal-Nummer.
+   An die eigene Nummer geschickte Reports landen in Signal unter „Notiz an mich“.
+3. In der `.env` eintragen und neu starten:
+   ```
+   SIGNAL_API_URL=http://signal:8080
+   SIGNAL_NUMBER=+491701234567
+   ```
+   ```bash
+   docker compose --profile signal up -d
+   ```
+   Das `--profile signal` muss ab jetzt auch beim Aktualisieren mit angegeben werden.
+4. Jede Person trägt im Profil ihre Handynummer ein und hakt „Wochenreport per Signal“ an.
+
+Weitere Kanäle lassen sich im Code in `app/notifier.py` ergänzen (eine Klasse je Kanal).
 
 ## CSV-Import
 
@@ -104,6 +209,29 @@ nummer,start,ende,ort,art,funktion,eingesetzt,alarmierung,bemerkungen,einsatzmit
 - Fahrzeuge, die es noch nicht gibt, werden automatisch angelegt.
 - Bei einem Fehler wird nichts importiert, und du siehst, in welcher Zeile das
   Problem liegt. Auch schon vorhandene Einsatznummern brechen den Import ab.
+
+## Wer steckt hinter Fire Elite?
+
+<img src="bilder/christian.webp" width="140" align="right" alt="Porträt von Christian">
+
+Ich bin Christian und seit acht Jahren aktiv in der Freiwilligen Feuerwehr. Dort bin ich unter anderem Truppführer, Web- und Postmaster, Ansprechpartner für den Atemschutz und Teil der Leitung der Facheinheit Drohne.
+
+Beruflich bin ich IT-Führungskraft bei einem großen E-Mail- und Nachrichtenanbieter und blicke auf fast 20 Jahre Erfahrung in IT-Security und IT-Operations zurück. Dazu gehört der Betrieb von Systemen, die der BSI-KritisV unterliegen und nach ISO/IEC 27001 auditiert und zertifiziert sind. Hochverfügbarkeit, Datensouveränität, Linux, Docker und Kubernetes sowie Automatisierung mit Puppet, Ansible und Terraform sind mein tägliches Brot.
+
+Fire Elite hat eine längere Vorgeschichte. Als ich meinen Melder bekam und die ersten Einsätze gefahren war, wollte ich wissen, was da eigentlich zusammenkommt: wie oft, wie lange, zu welcher Uhrzeit und in welcher Funktion. Angefangen hat das ganz banal mit einer Tabelle in einer Tabellenkalkulation.
+
+Schnell wollte ich mehr, also zog alles in eine MariaDB mit Grafana für die Dashboards. Auch die MariaDB stieß bald an ihre Grenzen, deshalb bin ich auf PostgreSQL umgestiegen. Vor allem das Rechnen mit Zeiten ist dort viel einfacher: Zeitstempel mit Zeitzone, Intervalle als eigener Datentyp, `date_trunc` und `generate_series` für Auswertungen je Tag, Woche oder Monat, und die Umstellung auf Sommerzeit bringt keine Einsatzdauer mehr durcheinander. Mit Window Functions lassen sich außerdem Serien und Pausen zwischen Einsätzen direkt in SQL ausrechnen.
+
+Richtig rund war das aber nicht. Neue Einsätze kamen über selbst geschriebene Shellskripte in die Datenbank, die Dashboards musste ich immer wieder von Hand anpassen, und jede neue Auswertung war Bastelei. Veröffentlicht habe ich diesen Stand trotzdem, als [einsatzstatistik](https://github.com/siliconserver/einsatzstatistik) hier auf GitHub.
+
+2026 habe ich einen neuen Anlauf genommen. PostgreSQL ist geblieben, weil sie für diesen Zweck immer noch meine Go-to-Datenbank ist. Reporting und Dashboards mit Grafana und das Pflegen per Skript waren mir aber zu umständlich. Also habe ich etwas Eigenes auf die Beine gestellt: Python mit FastAPI, HTML und CSS, und das Ganze natürlich als Docker-Container, wir leben schließlich im Jahr 2026. Und wie schon beim Vorgänger gilt der Open-Source-Gedanke.
+
+Deshalb baue ich Fire Elite so, wie ich es als Feuerwehrmann selbst brauche:
+
+- **Aus der Praxis, von Nerds für Nerds :)** Jede Funktion ist entstanden, weil ich sie nach einem Einsatz oder einer Übung selbst vermisst habe.
+- **Feuerwehrtauglich:** intuitiv und einfach, ob am PC nach dem Einsatz oder am Handy im Gerätehaus.
+- **Erweiterbar:** Stellt mir gerne Feature-Wünsche [hier auf GitHub](https://github.com/siliconserver/fire-elite/issues) ein, ich höre zu.
+- **Datenschutz ohne Wenn und Aber:** selbst gehostet, Zwei-Faktor-Anmeldung und ein modernes Framework. Deine Daten liegen bei dir und nicht in irgendeiner Cloud.
 
 ## Lizenz
 

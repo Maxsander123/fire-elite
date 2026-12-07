@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jahresrückblick {{ r.jahr }}</title>
+<style>
+@page { size: A4; margin: 14mm 14mm 16mm; @bottom-center { content: "Fire Elite {{ app_version }} · erstellt am {{ erstellt }} · Seite " counter(page) " von " counter(pages); font-size: 8pt; color: #5f6570; font-family: "DejaVu Sans", sans-serif; } }
+body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1d2026; }
+h1 { font-size: 18pt; margin: 0; }
+.rb-kacheln { grid-template-columns: repeat(4, 1fr); }
+.rb-wert { font-size: 15pt; }
+.rb-grid, .rb-block, .rb-kachel { break-inside: avoid; }
+{% include "_rueckblick.css" %}
+</style>
+</head>
+<body>
+<div class="rb-kopf">
+  <div>
+    <h1>Jahresrückblick</h1>
+    <div class="rb-name">{{ r.name or "" }}{% if r.name and r.feuerwehr %} · {% endif %}{{ r.feuerwehr or "" }}</div>
+  </div>
+  <div class="rb-jahr">{{ r.jahr }}</div>
+</div>
+{% set web = false %}
+{% include "_rueckblick_inhalt.html" %}
+</body>
+</html>

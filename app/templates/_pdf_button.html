@@ -1,0 +1,5 @@
+{# „Als PDF exportieren“: öffnet den Druckdialog mit Druck-Layout (style.css @media print),
+   dort „Als PDF speichern“ wählen. pdf_title wird zum vorgeschlagenen Dateinamen. #}
+{% macro pdf_button(pdf_title) -%}
+<button type="button" class="btn-secondary no-print pdf-btn" data-pdf-title="{{ pdf_title }}" onclick="exportPdf(this)">Als PDF exportieren</button>
+{%- endmacro %}

@@ -11,6 +11,11 @@ EXPECTED_HEADER = [
     "nummer", "start", "ende", "ort", "art", "funktion", "eingesetzt",
     "alarmierung", "bemerkungen", "einsatzmittel", "angeschnauft", "agt",
 ]
+# Seit 1.16 (Atemschutzpass, #32) zusätzlich die Zeit unter Atemschutz in
+# Minuten. Dateien ohne diese Spalte werden weiter angenommen.
+EXPORT_HEADER_116 = EXPECTED_HEADER + ["agt_dauer_min"]
+# Seit 1.17 (Karte, #35) zusätzlich Adresse und Position der Einsatzstelle.
+EXPORT_HEADER = EXPORT_HEADER_116 + ["adresse", "lat", "lon"]
 
 
 class CsvImportError(ValueError):
@@ -79,7 +84,7 @@ def import_csv(db, raw_bytes: bytes) -> dict:
         raise CsvImportError("Datei konnte nicht als UTF-8 gelesen werden.")
 
     reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None or list(reader.fieldnames) != EXPECTED_HEADER:
+    if reader.fieldnames is None or list(reader.fieldnames) not in (EXPECTED_HEADER, EXPORT_HEADER_116, EXPORT_HEADER):
         raise CsvImportError(
             "Spaltenüberschriften stimmen nicht mit dem erwarteten Schema überein. "
             f"Erwartet: {', '.join(EXPECTED_HEADER)}"
@@ -119,6 +124,16 @@ def import_csv(db, raw_bytes: bytes) -> dict:
             bemerkungen = (row["bemerkungen"] or "").strip() or None
             angeschnauft = _parse_optional_bool(row["angeschnauft"], "angeschnauft", i)
             agt = _parse_optional_enum(row["agt"], models.AgtGeraet, "agt", i)
+            agt_dauer_min = None
+            if (row.get("agt_dauer_min") or "").strip():
+                agt_dauer_min = _parse_int(row["agt_dauer_min"], "agt_dauer_min", i)
+            adresse = (row.get("adresse") or "").strip() or None
+            lat = lon = None
+            if (row.get("lat") or "").strip() and (row.get("lon") or "").strip():
+                try:
+                    lat, lon = float(row["lat"]), float(row["lon"])
+                except ValueError:
+                    raise CsvImportError(f'Zeile {i}: "lat"/"lon" sind keine gültigen Koordinaten.')
 
             einsatzmittel_name = (row["einsatzmittel"] or "").strip()
             if not eingesetzt:
@@ -146,6 +161,10 @@ def import_csv(db, raw_bytes: bytes) -> dict:
                     einsatzmittel_id=einsatzmittel.id if einsatzmittel else None,
                     angeschnauft=angeschnauft,
                     agt=agt,
+                    agt_dauer_min=agt_dauer_min if angeschnauft else None,
+                    adresse=adresse,
+                    lat=lat,
+                    lon=lon,
                 )
             )
             db.flush()
@@ -156,3 +175,61 @@ def import_csv(db, raw_bytes: bytes) -> dict:
 
     db.commit()
     return {"imported": imported, "created_einsatzmittel": sorted(created_vehicle_names)}
+
+
+def export_csv(rows) -> str:
+    """Alle Einsätze im selben Format, das der CSV-Import erwartet (Rundreise
+    Export → Import möglich). Zeitstempel in Ortszeit mit Zeitzone."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(EXPORT_HEADER)
+
+    def b(value):
+        return "" if value is None else ("true" if value else "false")
+
+    for r in rows:
+        writer.writerow([
+            r.nummer,
+            r.start.astimezone(crud.BERLIN).isoformat(),
+            r.ende.astimezone(crud.BERLIN).isoformat(),
+            r.ort,
+            r.art.value,
+            r.funktion.value,
+            b(r.eingesetzt),
+            r.alarmierung,
+            r.bemerkungen or "",
+            r.einsatzmittel.name if r.einsatzmittel else "",
+            b(r.angeschnauft),
+            r.agt.value if r.agt else "",
+            r.agt_dauer_min or "",
+            r.adresse or "",
+            "" if r.lat is None else r.lat,
+            "" if r.lon is None else r.lon,
+        ])
+    # BOM, damit Excel Umlaute richtig erkennt; der Import liest utf-8-sig
+    return "\ufeff" + out.getvalue()
+
+
+UEBUNGEN_HEADER = ["start", "ende", "thema", "art", "ort", "funktion", "angeschnauft",
+                   "agt", "agt_dauer_min", "bemerkung"]
+
+
+def export_uebungen_csv(rows) -> str:
+    """Alle Übungen (Issue #42) als CSV, Zeitstempel in Ortszeit mit Zeitzone."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(UEBUNGEN_HEADER)
+    for r in rows:
+        writer.writerow([
+            r.start.astimezone(crud.BERLIN).isoformat(),
+            r.ende.astimezone(crud.BERLIN).isoformat(),
+            r.thema,
+            r.art_label,
+            r.ort or "",
+            r.funktion.value if r.funktion else "",
+            "true" if r.angeschnauft else "false",
+            r.agt.value if r.agt else "",
+            r.agt_dauer_min or "",
+            r.bemerkung or "",
+        ])
+    return "﻿" + out.getvalue()

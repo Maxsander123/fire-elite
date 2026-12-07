@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+{% block title %}Personalakte{% endblock %}
+{% block content %}
+{% from "_pdf_button.html" import pdf_button %}
+{% set admin = user.role.value == "admin" %}
+
+{% macro nachweis_cell(e) %}
+  {% if e.nachweis %}<a href="/personalakte/eintraege/{{ e.id }}/nachweis" target="_blank" rel="noopener">Nachweis</a>{% else %}—{% endif %}
+{% endmacro %}
+
+{% macro delete_cell(e, label) %}
+  {% if admin %}
+  <td class="no-print">
+    <form method="post" action="/personalakte/eintraege/{{ e.id }}/delete"
+          onsubmit="return confirm({{ ('„' ~ label ~ '“ löschen?') | tojson | forceescape }});">
+      <button type="submit" class="link-btn">Löschen</button>
+    </form>
+  </td>
+  {% endif %}
+{% endmacro %}
+
+{% macro nachweis_input() %}
+  <label>Nachweis (Foto oder PDF, optional)
+    <input type="file" name="nachweis" accept="image/*,.heic,.heif,application/pdf">
+  </label>
+{% endmacro %}
+
+<h1>Personalakte
+  {{ pdf_button("Personalakte " ~ (akte.name or "") ~ " – " ~ today.strftime("%d.%m.%Y")) }}</h1>
+
+<!-- ============ STAMMDATEN ============ -->
+<section id="stammdaten" class="panel full-panel">
+  <div class="akte-kopf">
+    <div class="akte-foto">
+      {% if akte.foto %}
+      <img src="/personalakte/foto?v={{ akte.foto }}" alt="Foto">
+      {% else %}
+      <div class="akte-foto-leer">Kein Foto</div>
+      {% endif %}
+    </div>
+    <div class="akte-kopf-text">
+      <div class="akte-name">{{ akte.name or "Name fehlt" }}</div>
+      <div class="muted">
+        {% if laufbahn.dienstgrad %}{{ laufbahn.dienstgrad.titel }}{% endif %}
+        {% if laufbahn.dienstgrad and akte.feuerwehr %} · {% endif %}{{ akte.feuerwehr or "" }}
+      </div>
+      {% if laufbahn.funktionen %}
+      <div class="akte-funktionen">
+        {% for f in laufbahn.funktionen %}<span class="badge">{{ f.titel }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if dienstzeit %}
+      <div class="small akte-jubilaeum">
+        {{ dienstzeit.jahre }} {{ "Dienstjahr" if dienstzeit.jahre == 1 else "Dienstjahre" }} seit {{ fmt(akte.eintritt) }}
+        {% if dienstzeit.erreicht and dienstzeit.erreicht == dienstzeit.jahre %} · {{ dienstzeit.erreicht }}-jähriges Jubiläum in diesem Dienstjahr 🎉{% endif %}
+        {% if dienstzeit.naechstes %} · nächstes Jubiläum: {{ dienstzeit.naechstes.jahre }} Jahre am {{ fmt(dienstzeit.naechstes.am) }}{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="detail-grid">
+    <div><span class="label">Name</span>{{ akte.name or "—" }}</div>
+    <div><span class="label">Geburtsdatum</span>{{ fmt(akte.geburtsdatum) }}</div>
+    <div><span class="label">Feuerwehr</span>{{ akte.feuerwehr or "—" }}</div>
+    <div><span class="label">Eintritt</span>{{ fmt(akte.eintritt) }}</div>
+  </div>
+
+  {% if admin %}
+  <details class="akte-edit no-print">
+    <summary class="btn">Stammdaten und Foto bearbeiten</summary>
+    <form method="post" action="/personalakte/stammdaten" class="form-grid">
+      <label>Name
+        <input type="text" name="name" value="{{ akte.name or '' }}">
+      </label>
+      <label>Geburtsdatum
+        <input type="date" name="geburtsdatum" value="{{ akte.geburtsdatum.isoformat() if akte.geburtsdatum else '' }}">
+      </label>
+      <label>Feuerwehr
+        <input type="text" name="feuerwehr" value="{{ akte.feuerwehr or '' }}">
+      </label>
+      <label>Eintritt
+        <input type="date" name="eintritt" value="{{ akte.eintritt.isoformat() if akte.eintritt else '' }}">
+      </label>
+      <div class="full actions"><button type="submit" class="btn">Speichern</button></div>
+    </form>
+    <form method="post" action="/personalakte/foto" enctype="multipart/form-data" class="akte-foto-form">
+      <label>Foto
+        <input type="file" name="foto" accept="image/jpeg,image/png,image/gif,image/webp" required>
+      </label>
+      <button type="submit" class="btn">Foto hochladen</button>
+    </form>
+    {% if akte.foto %}
+    <form method="post" action="/personalakte/foto/delete" onsubmit="return confirm('Foto entfernen?');">
+      <button type="submit" class="link-btn">Foto entfernen</button>
+    </form>
+    {% endif %}
+  </details>
+  {% endif %}
+</section>
+
+<!-- ============ LEHRGÄNGE ============ -->
+<section id="lehrgang" class="panel full-panel">
+  <h2>Lehrgänge und Qualifikationen <span class="count">{{ by.lehrgang|length }}</span></h2>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datum</th><th>Lehrgang</th><th>Ort</th><th>Bemerkung</th><th>Nachweis</th>
+      {% if admin %}<th class="no-print"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in by.lehrgang %}
+      <tr>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>{{ e.titel }}
+          {% if ist_agt(e.titel) or ist_csa(e.titel) %}<div class="muted small">erscheint im Atemschutzpass</div>{% endif %}</td>
+        <td>{{ e.ort or "—" }}</td>
+        <td>{{ e.bemerkung or "" }}</td>
+        <td>{{ nachweis_cell(e) }}</td>
+        {{ delete_cell(e, e.titel) }}
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">Noch keine Lehrgänge.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if admin %}
+  <details class="akte-edit no-print">
+    <summary class="btn">+ Lehrgang eintragen</summary>
+    <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid">
+      <input type="hidden" name="bereich" value="lehrgang">
+      <label>Lehrgang
+        <input type="text" name="titel" list="dl-lehrgaenge" required placeholder="z.B. {{ lehrgaenge[3] }}">
+      </label>
+      <label>Datum (Abschluss)
+        <input type="date" name="datum">
+      </label>
+      <label>Ort
+        <input type="text" name="ort">
+      </label>
+      {{ nachweis_input() }}
+      <label class="full">Bemerkung
+        <input type="text" name="bemerkung">
+      </label>
+      <div class="full actions"><button type="submit" class="btn">Lehrgang speichern</button></div>
+    </form>
+    <p class="muted small">Lehrgänge mit „AGT“ oder „Atemschutzgeräteträger“ bzw. „CSA“ im Namen zählen im Atemschutzpass.</p>
+  </details>
+  {% endif %}
+</section>
+
+<!-- ============ FÜHRERSCHEINE ============ -->
+<section id="fuehrerschein" class="panel full-panel">
+  <h2>Führerscheine <span class="count">{{ by.fuehrerschein|length }}</span></h2>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Klasse</th><th>Erwerb</th><th>Gültig bis</th><th>Bemerkung</th><th>Nachweis</th>
+      {% if admin %}<th class="no-print"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in by.fuehrerschein %}
+      {% set st = fs_status[e.id] %}
+      <tr>
+        <td><strong>{{ e.titel }}</strong></td>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>
+          {% if e.bis %}
+          <span class="check-inline check-{{ st }}"><span class="ampel-dot"></span>{{ fmt(e.bis) }}
+            {% if st == "bad" %}(abgelaufen){% elif st == "warn" %}(läuft bald ab){% endif %}</span>
+          {% else %}unbefristet{% endif %}
+        </td>
+        <td>{{ e.bemerkung or "" }}</td>
+        <td>{{ nachweis_cell(e) }}</td>
+        {{ delete_cell(e, "Klasse " ~ e.titel) }}
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">Noch keine Führerscheine.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if admin %}
+  <details class="akte-edit no-print">
+    <summary class="btn">+ Führerschein eintragen</summary>
+    <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid" id="fs-form">
+      <input type="hidden" name="bereich" value="fuehrerschein">
+      <label>Klasse
+        <input type="text" name="titel" id="fs-klasse" list="dl-fuehrerscheine" required placeholder="z.B. C">
+      </label>
+      <label>Erwerb
+        <input type="date" name="datum" id="fs-datum">
+      </label>
+      <label>Gültig bis
+        <input type="date" name="bis" id="fs-bis">
+      </label>
+      {{ nachweis_input() }}
+      <label class="full">Bemerkung
+        <input type="text" name="bemerkung">
+      </label>
+      <div class="full actions"><button type="submit" class="btn">Führerschein speichern</button></div>
+    </form>
+    <p class="muted small">C, CE, C1, C1E und die D-Klassen gelten 5 Jahre. Das Ablaufdatum wird dafür vorgeschlagen,
+      3 Monate vorher und beim Ablauf kommt eine Erinnerung.</p>
+  </details>
+  {% endif %}
+</section>
+
+<!-- ============ ATEMSCHUTZ ============ -->
+<section id="atemschutz" class="panel full-panel">
+  <h2 class="head-row">Atemschutz-Nachweise <span class="count">{{ atemschutz_eintraege|length }}</span>
+    <a class="btn btn-secondary btn-sm no-print" href="/atemschutz">Zum Atemschutzpass</a></h2>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datum</th><th>Art</th><th>Ort</th><th>Gerät</th><th>Dauer</th><th>Bemerkung</th>
+      {% if admin %}<th class="no-print"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in atemschutz_eintraege %}
+      <tr>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>{{ arten.get(e.art, e.art) }}
+          {% if e.gueltig_bis %}<div class="muted small">gültig bis {{ fmt(e.gueltig_bis) }}</div>{% endif %}</td>
+        <td>{{ e.ort or "—" }}</td>
+        <td>{{ e.geraet.value if e.geraet else "—" }}</td>
+        <td>{{ (e.dauer_min ~ " min") if e.dauer_min else "—" }}</td>
+        <td>{{ e.bemerkung or "" }}</td>
+        {% if admin %}
+        <td class="no-print">
+          <form method="post" action="/personalakte/atemschutz/{{ e.id }}/delete"
+                onsubmit="return confirm('Eintrag vom {{ fmt(e.datum) }} löschen?');">
+            <button type="submit" class="link-btn">Löschen</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Noch keine Nachweise.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Realeinsätze und Übungen stehen nicht hier: jeder Einsatz und jede Übung mit Funktion AGT
+    und „angeschnauft“ zählt automatisch im Atemschutzpass.</p>
+  {% if admin %}
+  <details class="akte-edit no-print">
+    <summary class="btn">+ Nachweis eintragen (G26, UVV, Belastungsübung, …)</summary>
+    <form method="post" action="/personalakte/atemschutz/new" class="form-grid">
+      <label>Art
+        <select name="art" id="f-art" required>
+          {% for key, label in arten.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label><span id="l-datum">Datum</span>
+        <input type="date" name="datum" required value="{{ today.isoformat() }}">
+      </label>
+      <label id="label-bis">Gültig bis (laut Bescheinigung)
+        <input type="date" name="gueltig_bis" id="f-bis">
+      </label>
+      <label>Ort
+        <input type="text" name="ort">
+      </label>
+      <label>Gerät
+        <select name="geraet">
+          <option value="">—</option>
+          {% for g in agt_options %}<option value="{{ g.value }}">{{ g.value }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Dauer (Minuten)
+        <input type="number" name="dauer_min" min="1" max="1439" inputmode="numeric">
+      </label>
+      <label class="full">Bemerkung
+        <input type="text" name="bemerkung">
+      </label>
+      <div class="full actions"><button type="submit" class="btn">Nachweis speichern</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<!-- ============ LAUFBAHN ============ -->
+<section id="laufbahn" class="panel full-panel">
+  <h2>Laufbahn <span class="count">{{ laufbahn_rows|length }}</span></h2>
+  <div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Datum</th><th>Art</th><th>Bezeichnung</th><th>Ort / verliehen von</th><th>Bemerkung</th><th>Nachweis</th>
+      {% if admin %}<th class="no-print"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in laufbahn_rows %}
+      <tr>
+        <td>{{ fmt(e.datum) }}</td>
+        <td>{{ bereiche[e.bereich] }}</td>
+        <td><strong>{{ e.titel }}</strong>
+          {% if e.bereich == "bestellung" %}<div class="muted small">{{ "bis " ~ fmt(e.bis) if e.bis else "laufend" }}</div>{% endif %}</td>
+        <td>{{ e.ort or "—" }}</td>
+        <td>{{ e.bemerkung or "" }}</td>
+        <td>{{ nachweis_cell(e) }}</td>
+        {{ delete_cell(e, e.titel) }}
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Noch keine Einträge.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if admin %}
+  <details class="akte-edit no-print">
+    <summary class="btn">+ Verpflichtung, Beförderung, Bestellung oder Auszeichnung eintragen</summary>
+    <form method="post" action="/personalakte/eintraege/new" enctype="multipart/form-data" class="form-grid">
+      <label>Art
+        <select name="bereich" id="lb-bereich">
+          <option value="befoerderung">Beförderung</option>
+          <option value="bestellung">Bestellung / Funktion</option>
+          <option value="auszeichnung">Auszeichnung / Ehrung</option>
+          <option value="verpflichtung">Verpflichtung</option>
+        </select>
+      </label>
+      <label><span id="lb-titel-label">Dienstgrad</span>
+        <input type="text" name="titel" id="lb-titel" list="dl-dienstgrade" required>
+      </label>
+      <label><span id="lb-datum-label">Datum</span>
+        <input type="date" name="datum">
+      </label>
+      <label id="lb-bis-label">Bis (leer = laufend)
+        <input type="date" name="bis">
+      </label>
+      <label><span id="lb-ort-label">Ort</span>
+        <input type="text" name="ort">
+      </label>
+      {{ nachweis_input() }}
+      <label class="full">Bemerkung
+        <input type="text" name="bemerkung">
+      </label>
+      <div class="full actions"><button type="submit" class="btn">Eintrag speichern</button></div>
+    </form>
+    <p class="muted small">Dienstgrade, Funktionen und Ehrenzeichen werden
+      {% if bundesland %}für {{ bundesland }} vorgeschlagen{% else %}für alle Bundesländer vorgeschlagen,
+      dein Bundesland stellst du in den <a href="/settings#bundesland">Einstellungen</a> ein{% endif %}.
+      Freier Text geht immer.</p>
+  </details>
+  {% endif %}
+</section>
+
+<datalist id="dl-lehrgaenge">{% for x in lehrgaenge %}<option value="{{ x }}">{% endfor %}</datalist>
+<datalist id="dl-fuehrerscheine">{% for x in fuehrerscheine %}<option value="{{ x }}">{% endfor %}</datalist>
+<datalist id="dl-dienstgrade">{% for x in dienstgrade %}<option value="{{ x }}">{% endfor %}</datalist>
+<datalist id="dl-funktionen">{% for x in funktionen %}<option value="{{ x }}">{% endfor %}</datalist>
+<datalist id="dl-auszeichnungen">{% for x in auszeichnungen %}<option value="{{ x }}">{% endfor %}</datalist>
+<datalist id="dl-verpflichtung"><option value="Verpflichtung"><option value="Wiedereintritt"><option value="Übertritt aus der Jugendfeuerwehr"></datalist>
+
+{% if admin %}
+<script>
+(function () {
+  // Atemschutz: Ablaufdatum nur bei G26
+  var art = document.getElementById("f-art"), bis = document.getElementById("f-bis");
+  function g26() {
+    var on = art.value === "g26";
+    document.getElementById("label-bis").style.display = on ? "" : "none";
+    bis.required = on;
+    document.getElementById("l-datum").textContent = on ? "Ausgestellt am" : "Datum";
+  }
+  art.addEventListener("change", g26); g26();
+
+  // Führerschein: befristete Klassen gelten 5 Jahre ab Erwerb
+  var kl = document.getElementById("fs-klasse"), fd = document.getElementById("fs-datum"), fb = document.getElementById("fs-bis");
+  var auto = true;
+  fb.addEventListener("input", function () { auto = !fb.value; });
+  function vorschlag() {
+    if (!auto || !fd.value) return;
+    if (/^(C|C1|CE|C1E|D|D1|DE|D1E)$/i.test(kl.value.trim())) {
+      var d = new Date(fd.value + "T12:00:00");
+      d.setFullYear(d.getFullYear() + 5);
+      fb.value = d.toISOString().slice(0, 10);
+    } else {
+      fb.value = "";
+    }
+  }
+  kl.addEventListener("input", vorschlag); fd.addEventListener("change", vorschlag);
+
+  // Laufbahn: Beschriftung und Vorschläge je Art
+  var LB = {
+    befoerderung: { titel: "Dienstgrad", datum: "Befördert am", ort: "Ort", list: "dl-dienstgrade", bis: false },
+    bestellung: { titel: "Funktion", datum: "Bestellt ab", ort: "Ort", list: "dl-funktionen", bis: true },
+    auszeichnung: { titel: "Auszeichnung", datum: "Verliehen am", ort: "Verliehen von", list: "dl-auszeichnungen", bis: false },
+    verpflichtung: { titel: "Bezeichnung", datum: "Verpflichtet am", ort: "Ort", list: "dl-verpflichtung", bis: false },
+  };
+  var sel = document.getElementById("lb-bereich");
+  function lb() {
+    var c = LB[sel.value];
+    document.getElementById("lb-titel-label").textContent = c.titel;
+    document.getElementById("lb-datum-label").textContent = c.datum;
+    document.getElementById("lb-ort-label").textContent = c.ort;
+    document.getElementById("lb-titel").setAttribute("list", c.list);
+    document.getElementById("lb-bis-label").style.display = c.bis ? "" : "none";
+  }
+  sel.addEventListener("change", lb); lb();
+
+  // Nach dem Speichern den passenden Bereich aufgeklappt lassen
+  if (location.hash) {
+    var sec = document.querySelector(location.hash);
+    if (sec && /eintrag_invalid|nachweis_typ|foto_typ/.test(location.search)) {
+      var d = sec.querySelector("details"); if (d) d.open = true;
+    }
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

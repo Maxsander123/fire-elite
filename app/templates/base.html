@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de"{% if user and user.theme in ("light", "dark") %} data-theme="{{ user.theme }}"{% endif %}>
+<html lang="de"{% if user and user.theme in ("light", "dark") %} data-theme="{{ user.theme }}"{% endif %}{% if user and user.accent and user.accent != "orange" %} data-accent="{{ user.accent }}"{% endif %}>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -27,24 +27,28 @@
 <nav class="navbar">
   <div class="nav-brand">🚒 Fire Elite</div>
   <div class="nav-links">
+    {% if user.elite %}
+    <a href="/admin#mandanten">Mandanten</a>
+    <a href="/admin#email">E-Mail</a>
+    <a href="/admin#backups">Backups</a>
+    <a href="/admin#footer">Footer</a>
+    {% else %}
     <a href="/">Dashboard</a>
+    <a href="/statistiken">Statistiken</a>
+    <a href="/karte">Karte</a>
     <a href="/einsaetze">Einsätze</a>
+    <a href="/uebungen">Übungen</a>
+    <a href="/personalakte">Personalakte</a>
+    <a href="/atemschutz">Atemschutz</a>
     <a href="/fahrzeuge">Fahrzeuge</a>
     {% if user.role.value == "admin" %}
-    <div class="nav-dropdown">
-      <a href="/einsaetze/new">+ Neu</a>
-      <div class="nav-dropdown-menu">
-        <a href="/einsaetze/new">Einsatz</a>
-        <a href="/einsaetze/import">CSV-Import</a>
-        <a href="/fahrzeuge#neu">Fahrzeug</a>
-      </div>
-    </div>
     <a href="/settings">Einstellungen</a>
+    {% endif %}
     {% endif %}
   </div>
   <div class="nav-user">
     <div class="nav-dropdown">
-      <span>{{ user.username }} <span class="role-badge">{{ user.role.value }}</span></span>
+      <span>{{ user.username }} <span class="role-badge">{{ "elite-admin" if user.elite else user.role.value }}</span></span>
       <div class="nav-dropdown-menu">
         <a href="/profile">Profil</a>
       </div>
@@ -53,7 +57,14 @@
   </div>
 </nav>
 {% endif %}
+{% if user %}{% set upd = update_status() %}{% if upd.update_available %}
+<div class="update-bar no-print">
+  Update verfügbar: Version {{ upd.latest }} (installiert {{ upd.installed }}).
+  <a href="/about#updates">{{ "Was ist neu und wie aktualisieren" if user.elite else "Was ist neu" }}</a>
+</div>
+{% endif %}{% endif %}
 <main class="container">
+<div class="print-only print-header">🚒 Fire Elite</div>
 {% set flash_msg = request.session.pop("flash", None) %}
 {% if flash_msg %}
 <div class="alert alert-info">{{ flash_msg }}</div>
@@ -62,10 +73,16 @@
 {% endif %}
 {% block content %}{% endblock %}
 </main>
+{% set fi = footer_info() %}
 <footer class="footer">
+  <a href="{{ doku_link(request.url.path, user and user.elite) }}" target="_blank" rel="noopener">Hilfe zu dieser Seite</a>
+  <a href="/docs/" target="_blank" rel="noopener">Dokumentation</a>
   <a href="/about">Über Fire Elite</a>
   <span>Version {{ APP_VERSION }}</span>
+  {% if fi.impressum %}<a href="{{ fi.impressum.href }}"{% if fi.impressum.extern %} target="_blank" rel="noopener"{% endif %}>Impressum</a>{% endif %}
+  {% if fi.datenschutz %}<a href="{{ fi.datenschutz.href }}"{% if fi.datenschutz.extern %} target="_blank" rel="noopener"{% endif %}>Datenschutz</a>{% endif %}
   <span>© Christian Baumann</span>
+  {% if fi.freitext %}<div class="footer-freitext">{{ fi.freitext }}</div>{% endif %}
 </footer>
 <script>
 if ("serviceWorker" in navigator) {
@@ -96,6 +113,25 @@ document.addEventListener("click", function (e) {
     if (!d.contains(e.target)) d.classList.remove("open");
   });
 });
+</script>
+<script>
+// „Als PDF exportieren“: Druckdialog mit Druck-Layout öffnen. Der Seitentitel
+// wird dabei zum vorgeschlagenen Dateinamen der PDF.
+function exportPdf(btn) {
+  var oldTitle = document.title;
+  if (btn && btn.dataset.pdfTitle) document.title = btn.dataset.pdfTitle;
+  var opened = [];
+  document.querySelectorAll("details:not([open])").forEach(function (d) {
+    d.open = true;
+    opened.push(d);
+  });
+  window.addEventListener("afterprint", function restore() {
+    document.title = oldTitle;
+    opened.forEach(function (d) { d.open = false; });
+    window.removeEventListener("afterprint", restore);
+  });
+  window.print();
+}
 </script>
 {% block scripts %}{% endblock %}
 </body>

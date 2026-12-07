@@ -1,11 +1,15 @@
+import logging
 import io
 import json
 import os
-from datetime import datetime
+from pathlib import Path
+from datetime import date, datetime
 
 import pyotp
 import qrcode
 import qrcode.image.svg
+from typing import List
+
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -14,21 +18,61 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 from starlette.middleware.sessions import SessionMiddleware
 
+import atemschutz
+import emailer
+import jahresrueckblick
+import personalakte
+import rechtliches
 import auth
 import backup
 import crud
 import csv_import
 import models
+import notifier
+import pictures
+import tenancy
+import updates
 import scheduler
 from crud import BERLIN
 from database import Base, engine, get_db
 
-app = FastAPI(title="Fire Elite")
+# /docs gehört der Benutzer-Doku (Issue #50), deshalb keine Swagger-/OpenAPI-Seiten
+app = FastAPI(title="Fire Elite", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware, secret_key=os.environ.get("SECRET_KEY", "change-me-please")
 )
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+
+def _doku_verzeichnis():
+    """Mit MkDocs gebaute Doku (Issue #50): im Image unter docs_site/, beim
+    Entwickeln nach `mkdocs build` im Projektordner unter site/."""
+    here = Path(__file__).resolve().parent
+    for kandidat in (here / "docs_site", here.parent / "site"):
+        if (kandidat / "index.html").exists():
+            return kandidat
+    return None
+
+
+DOKU_DIR = _doku_verzeichnis()
+if DOKU_DIR:
+    @app.get("/docs", include_in_schema=False)
+    def docs_start():
+        # relativ weiterleiten, damit es hinter einem HTTPS-Proxy beim https bleibt
+        return RedirectResponse("/docs/", status_code=307)
+
+    app.mount("/docs", StaticFiles(directory=str(DOKU_DIR), html=True), name="docs")
+else:
+    @app.get("/docs", response_class=HTMLResponse)
+    @app.get("/docs/{rest:path}", response_class=HTMLResponse)
+    def docs_fehlen(rest: str = ""):
+        return HTMLResponse(
+            "<p>Die Dokumentation ist in diesem Build nicht enthalten. "
+            "Lokal bauen mit <code>mkdocs build</code> oder online lesen unter "
+            '<a href="https://github.com/siliconserver/fire-elite/tree/main/docs">GitHub</a>.</p>',
+            status_code=404,
+        )
 
 
 @app.get("/sw.js")
@@ -44,6 +88,9 @@ MESSAGES = {
     "einsatz_created": "Einsatz wurde angelegt.",
     "einsatz_updated": "Einsatz wurde gespeichert.",
     "einsatz_deleted": "Einsatz wurde gelöscht.",
+    "bilder_saved": "Bilder wurden gespeichert.",
+    "bilder_typ": "Mindestens eine Datei wurde übersprungen, erlaubt sind JPG, PNG, GIF, WebP und HEIC.",
+    "bild_deleted": "Bild wurde gelöscht.",
     "fahrzeug_created": "Einsatzmittel wurde angelegt.",
     "fahrzeug_deleted": "Einsatzmittel wurde gelöscht.",
     "schedule_ok": "Zeitplan gespeichert.",
@@ -70,9 +117,47 @@ MESSAGES = {
     "totp_invalid": "Code ungültig, bitte erneut versuchen.",
     "totp_disable_wrong_password": "Passwort falsch, 2FA wurde nicht deaktiviert.",
     "theme_updated": "Darstellung wurde gespeichert.",
+    "notify_updated": "Benachrichtigungen wurden gespeichert.",
+    "phone_invalid": "Handynummer ungültig, bitte im Format 0170 1234567 oder +49 170 1234567 eingeben.",
+    "phone_updated": "Handynummer wurde gespeichert.",
+    "email_invalid": "E-Mail-Adresse ungültig.",
+    "smtp_saved": "E-Mail-Server wurde gespeichert.",
+    "footer_saved": "Footer wurde gespeichert.",
+    "telegram_connected": "Telegram ist verbunden.",
+    "telegram_not_found": "Keine Start-Nachricht gefunden. Bitte zuerst den Link öffnen und im Bot auf „Start“ tippen.",
+    "telegram_disconnected": "Telegram wurde getrennt.",
+    "tenant_created": "Mandant wurde angelegt.",
+    "tenant_renamed": "Mandant wurde umbenannt.",
+    "tenant_deleted": "Mandant wurde mit allen Daten gelöscht.",
+    "tenant_delete_confirm": "Nicht gelöscht: Zur Bestätigung muss der Name des Mandanten genau eingetippt werden.",
+    "password_reset": "Passwort wurde zurückgesetzt.",
+    "password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+    "uebung_created": "Übung wurde angelegt.",
+    "uebung_updated": "Übung wurde gespeichert.",
+    "uebung_deleted": "Übung wurde gelöscht.",
+    "akte_saved": "Personalakte wurde gespeichert.",
+    "foto_saved": "Foto wurde gespeichert.",
+    "foto_typ": "Foto nicht gespeichert: erlaubt sind JPG, PNG, GIF und WebP.",
+    "foto_deleted": "Foto wurde entfernt.",
+    "akte_eintrag_invalid": "Eintrag nicht gespeichert: Bezeichnung fehlt.",
+    "nachweis_typ": "Eintrag gespeichert, aber der Nachweis wurde übersprungen: erlaubt sind Fotos und PDF.",
+    "bundesland_ok": "Bundesland wurde gespeichert.",
+    "eintrag_saved": "Eintrag wurde gespeichert.",
+    "eintrag_deleted": "Eintrag wurde gelöscht.",
+    "eintrag_invalid": "Eintrag nicht gespeichert: Art und Datum fehlen, oder bei G26 das Ablaufdatum.",
 }
 
 THEMES = {"system": "Wie Betriebssystem", "light": "Hell", "dark": "Dunkel"}
+# Akzentfarben: Name -> (Anzeigename, Musterfarbe für die Auswahl). Die Farben
+# für Hell und Dunkel stehen in style.css unter :root[data-accent="..."].
+ACCENTS = {
+    "orange": ("Orange (Standard)", "#e0512f"),
+    "rot": ("Rot", "#e5484d"),
+    "blau": ("Blau", "#3b82f6"),
+    "gruen": ("Grün", "#2ea043"),
+    "petrol": ("Petrol", "#1b9aaa"),
+    "lila": ("Lila", "#a371f7"),
+}
 templates.env.globals["MESSAGES"] = MESSAGES
 
 def load_changelog():
@@ -98,20 +183,80 @@ def load_changelog():
 
 CHANGELOG = load_changelog()
 APP_VERSION = CHANGELOG[0]["version"] if CHANGELOG else "unbekannt"
+logger = logging.getLogger("main")
 templates.env.globals["APP_VERSION"] = APP_VERSION
 templates.env.globals["CHANGELOG"] = CHANGELOG
+# Update-Prüfung (#36): liest nur den Cache, lädt höchstens alle 6 h im Hintergrund nach
+templates.env.globals["format_duration"] = crud.format_duration
+templates.env.globals["update_status"] = lambda: updates.status(APP_VERSION)
+# Footer (Issue #51) und Doku-Link zur jeweiligen Seite (Issue #50)
+templates.env.globals["footer_info"] = rechtliches.footer
+templates.env.globals["doku_link"] = rechtliches.doku_link
+
+
+class EliteRedirect(Exception):
+    """Elite-Admin ruft eine Mandantenseite auf: zurück zur Mandantenverwaltung."""
+
+
+# Seiten, die der Elite-Admin nutzen darf. Alles andere gehört den Mandanten.
+ELITE_PATHS = ("/admin", "/profile", "/logout", "/about", "/login", "/impressum", "/datenschutz")
+
+
+@app.exception_handler(EliteRedirect)
+def _elite_redirect(request: Request, exc: EliteRedirect):
+    return RedirectResponse("/admin", status_code=303)
 
 
 def current_user(request: Request, db: Session):
+    """Angemeldeter Benutzer; setzt zugleich den Mandanten für alle weiteren
+    Abfragen dieser Anfrage (tenancy.py)."""
     user_id = request.session.get("user_id")
     if not user_id:
         return None
-    return db.query(models.User).filter(models.User.id == user_id).first()
+    user = (
+        db.query(models.User)
+        .execution_options(all_tenants=True)
+        .filter(models.User.id == user_id)
+        .first()
+    )
+    if not user:
+        request.session.clear()
+        return None
+    tenancy.set_tenant(db, None if user.elite else user.tenant_id)
+    if user.elite and not request.url.path.startswith(ELITE_PATHS):
+        raise EliteRedirect()
+    return user
 
 
 def require_admin(user):
-    if not user or user.role != models.Role.admin:
+    """Admin eines Mandanten."""
+    if not user or user.elite or user.role != models.Role.admin:
         raise HTTPException(403, "Nur für Admins")
+
+
+def require_elite(user):
+    if not user or not user.elite:
+        raise HTTPException(403, "Nur für den Elite-Admin")
+
+
+def _parse_minutes(value: str):
+    """Minuten aus einem Formularfeld, leer oder ungültig = None."""
+    try:
+        n = int((value or "").strip())
+    except ValueError:
+        return None
+    return n if 0 < n < 24 * 60 else None
+
+
+def _parse_position(lat: str, lon: str) -> dict:
+    """Koordinaten aus dem Formular; ungültig oder unvollständig = keine Karte."""
+    try:
+        la, lo = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return {"lat": None, "lon": None}
+    if not (-90 <= la <= 90 and -180 <= lo <= 180):
+        return {"lat": None, "lon": None}
+    return {"lat": round(la, 6), "lon": round(lo, 6)}
 
 
 def _parse_local_dt(value: str) -> datetime:
@@ -121,43 +266,170 @@ def _parse_local_dt(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=BERLIN)
 
 
-@app.on_event("startup")
-def on_startup():
+def migrate_schema():
+    """Tabellen anlegen und neue Spalten nachziehen. Läuft beim Start und nach
+    einem Restore, weil ein älteres Backup die Tabellen ohne neuere Spalten
+    zurückspielt. Alle Schritte sind wiederholbar."""
     Base.metadata.create_all(bind=engine)
     # create_all legt keine neuen Spalten in bestehenden Tabellen an
     with engine.begin() as conn:
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS theme VARCHAR(8) NOT NULL DEFAULT 'system'"
         ))
+        conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS accent VARCHAR(16) NOT NULL DEFAULT 'orange'"
+        ))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS bilder_ordner VARCHAR(255)"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS agt_dauer_min INTEGER"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS adresse VARCHAR(255)"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION"))
+        conn.execute(text("ALTER TABLE einsaetze ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(32)"))
+        conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_channels VARCHAR(255) NOT NULL DEFAULT ''"
+        ))
+        _migrate_tenants(conn)
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS bundesland VARCHAR(4)"))
+        for col, typ in (("smtp_host", "VARCHAR(255)"), ("smtp_port", "INTEGER"), ("smtp_user", "VARCHAR(255)"),
+                         ("smtp_password", "VARCHAR(255)"), ("smtp_from", "VARCHAR(255)"),
+                         ("smtp_tls", "VARCHAR(8)"), ("rueckblick_gesendet", "INTEGER"),
+                         ("footer_impressum", "TEXT"), ("footer_datenschutz", "TEXT"),
+                         ("footer_freitext", "TEXT")):
+            conn.execute(text(f"ALTER TABLE settings ADD COLUMN IF NOT EXISTS {col} {typ}"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)"))
+        personalakte.migrate(conn)
 
-    db = next(get_db())
+
+def _migrate_tenants(conn):
+    """Mandanten (Issue #27): Spalten anlegen und alles, was noch keinem
+    Mandanten gehört (Daten aus der Zeit davor oder aus einem alten Backup),
+    dem ersten Mandanten zuordnen."""
+    fk = "INTEGER REFERENCES tenants(id) ON DELETE CASCADE"
+    for table in ("users", "einsaetze", "einsatzmittel", "settings"):
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS tenant_id {fk}"))
+    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS elite BOOLEAN NOT NULL DEFAULT false"))
+
+    legacy = conn.execute(text(
+        "SELECT (SELECT count(*) FROM einsaetze WHERE tenant_id IS NULL)"
+        " + (SELECT count(*) FROM einsatzmittel WHERE tenant_id IS NULL)"
+        " + (SELECT count(*) FROM users WHERE tenant_id IS NULL AND NOT elite)"
+    )).scalar()
+    tenant_id = conn.execute(text("SELECT min(id) FROM tenants")).scalar()
+    if legacy:
+        if tenant_id is None:
+            tenant_id = conn.execute(text(
+                "INSERT INTO tenants (name) VALUES ('Mandant 1') RETURNING id"
+            )).scalar()
+        for table in ("einsaetze", "einsatzmittel"):
+            conn.execute(text(f"UPDATE {table} SET tenant_id = :t WHERE tenant_id IS NULL"), {"t": tenant_id})
+        conn.execute(text("UPDATE users SET tenant_id = :t WHERE tenant_id IS NULL AND NOT elite"), {"t": tenant_id})
+        # Die alte einzige Settings-Zeile bleibt die globale (Backup-Zeit), der
+        # Mandant bekommt eine Kopie mit seinen Wochenreport-Einstellungen.
+        has_own = conn.execute(text("SELECT count(*) FROM settings WHERE tenant_id = :t"), {"t": tenant_id}).scalar()
+        if not has_own:
+            conn.execute(text(
+                "INSERT INTO settings (id, tenant_id, admin_email, weekly_report_day, weekly_report_time,"
+                " backup_time, backup_retention, weekly_report_subject, weekly_report_intro)"
+                " SELECT (SELECT coalesce(max(id), 0) + 1 FROM settings), :t, admin_email, weekly_report_day,"
+                " weekly_report_time, backup_time, backup_retention, weekly_report_subject, weekly_report_intro"
+                " FROM settings WHERE tenant_id IS NULL ORDER BY id LIMIT 1"
+            ), {"t": tenant_id})
+
+    for table in ("einsaetze", "einsatzmittel"):
+        conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN tenant_id SET NOT NULL"))
+    # Einsatznummern und Fahrzeugnamen sind nur noch je Mandant eindeutig
+    conn.execute(text("DROP INDEX IF EXISTS ix_einsaetze_nummer"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_einsaetze_nummer ON einsaetze (nummer)"))
+    conn.execute(text("ALTER TABLE einsatzmittel DROP CONSTRAINT IF EXISTS einsatzmittel_name_key"))
+    for table, name, cols in (
+        ("einsaetze", "uq_einsaetze_tenant_nummer", "tenant_id, nummer"),
+        ("einsatzmittel", "uq_einsatzmittel_tenant_name", "tenant_id, name"),
+        ("settings", "settings_tenant_id_key", "tenant_id"),
+    ):
+        conn.execute(text(
+            f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{name}') THEN "
+            f"ALTER TABLE {table} ADD CONSTRAINT {name} UNIQUE ({cols}); END IF; END $$"
+        ))
+    for table in ("users", "einsaetze", "einsatzmittel"):
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_tenant_id ON {table} (tenant_id)"))
+
+    if tenant_id is not None:
+        pictures.move_legacy_folders(tenant_id)
+
+
+def ensure_elite_admin(db: Session):
+    """Legt den Elite-Admin aus ELITE_ADMIN_USERNAME/ELITE_ADMIN_PASSWORD an,
+    falls es noch keinen gibt."""
+    if db.query(models.User).filter(models.User.elite.is_(True)).first():
+        return
+    username = os.environ.get("ELITE_ADMIN_USERNAME", "elite").strip() or "elite"
+    password = os.environ.get("ELITE_ADMIN_PASSWORD", "")
+    if db.query(models.User).filter(models.User.username == username).first():
+        print(f"Elite-Admin nicht angelegt: Benutzername '{username}' ist schon vergeben. "
+              "Bitte ELITE_ADMIN_USERNAME in der .env ändern.")
+        return
+    generated = not password
+    if generated:
+        import secrets
+        password = secrets.token_urlsafe(12)
+    db.add(models.User(
+        username=username,
+        password_hash=auth.hash_password(password),
+        role=models.Role.admin,
+        elite=True,
+        tenant_id=None,
+    ))
+    db.commit()
+    if generated:
+        print(f"Elite-Admin '{username}' angelegt, Passwort: {password} (bitte im Profil ändern)")
+    else:
+        print(f"Elite-Admin '{username}' angelegt.")
+
+
+@app.on_event("startup")
+def on_startup():
+    bootstrap()
+    app.state.scheduler = scheduler.start_scheduler()
+    updates.refresh_in_background(APP_VERSION)
+
+
+def bootstrap():
+    """Schema, Elite-Admin und Grundausstattung aller Mandanten. Beim Start und
+    nach einem Restore."""
+    migrate_schema()
+
+    db = tenancy.system_session()
     try:
-        if db.query(models.User).count() == 0:
+        # Neuinstallation: erster Mandant mit Admin aus ADMIN_USERNAME/ADMIN_PASSWORD
+        if db.query(models.Tenant).count() == 0:
+            tenant = models.Tenant(name="Mandant 1")
+            db.add(tenant)
+            db.flush()
             admin_user = os.environ.get("ADMIN_USERNAME", "admin")
             admin_pw = os.environ.get("ADMIN_PASSWORD", "changeme")
-            db.add(
-                models.User(
+            if not db.query(models.User).filter(models.User.username == admin_user).first():
+                db.add(models.User(
                     username=admin_user,
                     password_hash=auth.hash_password(admin_pw),
                     role=models.Role.admin,
-                )
-            )
+                    tenant_id=tenant.id,
+                ))
+                print(f"Admin-Benutzer '{admin_user}' angelegt.")
             db.commit()
-            print(f"Admin-Benutzer '{admin_user}' angelegt.")
-
-        crud.bereitstellung_einsatzmittel_id(db)
-        db.commit()
-
-        settings = crud.get_settings(db)
-        if not settings.admin_email:
-            env_admin_email = os.environ.get("ADMIN_EMAIL")
-            if env_admin_email:
-                settings.admin_email = env_admin_email
-                db.commit()
+        ensure_elite_admin(db)
+        tenant_ids = [t.id for t in db.query(models.Tenant).all()]
     finally:
         db.close()
 
-    app.state.scheduler = scheduler.start_scheduler()
+    for tid in tenant_ids:
+        crud.init_tenant(tid, admin_email=os.environ.get("ADMIN_EMAIL"))
+
+    db = tenancy.tenant_session(None)
+    try:
+        crud.get_settings(db)  # globale Zeile (Backup-Zeitplan)
+    finally:
+        db.close()
 
 
 # ---------------------------------------------------------------- Auth ----
@@ -176,7 +448,10 @@ def login(
     password: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.username == username).first()
+    user = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == username).first()
+    )
     if not user or not auth.verify_password(password, user.password_hash):
         return templates.TemplateResponse(
             "login.html",
@@ -205,7 +480,10 @@ def login_2fa(request: Request, code: str = Form(...), db: Session = Depends(get
     if not user_id:
         return RedirectResponse("/login", status_code=303)
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.id == user_id).first()
+    )
     if not user or not user.totp_enabled or not pyotp.TOTP(user.totp_secret).verify(code, valid_window=1):
         return templates.TemplateResponse(
             "login_2fa.html",
@@ -224,11 +502,64 @@ def logout(request: Request):
     return RedirectResponse("/login", status_code=303)
 
 
+# ------------------------------------- Impressum / Datenschutz (#51) --
+
+def _rechtliche_seite(request: Request, db: Session, feld: str, titel: str):
+    """Ohne Anmeldung erreichbar; ist ein Link hinterlegt, dorthin weiterleiten."""
+    text_ = rechtliches.texte()[feld]
+    if not text_:
+        raise HTTPException(404, f"Kein {titel} hinterlegt")
+    if rechtliches._ist_url(text_):
+        return RedirectResponse(text_.strip(), status_code=303)
+    user = current_user(request, db) if request.session.get("user_id") else None
+    return templates.TemplateResponse(
+        "rechtliches.html",
+        {"request": request, "user": user, "titel": titel, "inhalt": rechtliches.als_html(text_)},
+    )
+
+
+@app.get("/impressum", response_class=HTMLResponse)
+def impressum_page(request: Request, db: Session = Depends(get_db)):
+    return _rechtliche_seite(request, db, "impressum", "Impressum")
+
+
+@app.get("/datenschutz", response_class=HTMLResponse)
+def datenschutz_page(request: Request, db: Session = Depends(get_db)):
+    return _rechtliche_seite(request, db, "datenschutz", "Datenschutzerklärung")
+
+
 @app.get("/about", response_class=HTMLResponse)
 def about_page(request: Request, db: Session = Depends(get_db)):
     # bewusst ohne Login-Zwang, erreichbar auch aus dem Footer der Login-Seite
     user = current_user(request, db)
-    return templates.TemplateResponse("about.html", {"request": request, "user": user})
+    st = updates.status(APP_VERSION)
+    installed = updates.version_tuple(APP_VERSION)
+    local = {e["version"]: e for e in CHANGELOG}
+    if st["data"] and st["data"]["versions"]:
+        versions = [dict(v) for v in st["data"]["versions"]]
+        for v in versions:
+            # eingebauter Changelog hat Vorrang (gleicher Text, aber auch offline da)
+            if v["version"] in local:
+                v["items"] = local[v["version"]]["items"]
+        known = {v["version"] for v in versions}
+        versions += [
+            {"version": e["version"], "date": e["date"], "items": e["items"], "commits": [], "url": None}
+            for e in CHANGELOG if e["version"] not in known
+        ]
+        versions.sort(key=lambda v: updates.version_tuple(v["version"]), reverse=True)
+    else:
+        versions = [
+            {"version": e["version"], "date": e["date"], "items": e["items"], "commits": [], "url": None}
+            for e in CHANGELOG
+        ]
+    for v in versions:
+        vt = updates.version_tuple(v["version"])
+        v["installed"] = vt == installed
+        v["newer"] = vt > installed
+    return templates.TemplateResponse(
+        "about.html",
+        {"request": request, "user": user, "versions": versions, "status": st},
+    )
 
 
 # -------------------------------------------------------------- Profil ----
@@ -240,25 +571,124 @@ def _totp_qr_svg(uri: str) -> str:
     return buf.getvalue().decode("utf-8")
 
 
+def _telegram_link(user):
+    telegram = notifier.CHANNELS["telegram"]
+    if not telegram.is_configured() or user.telegram_chat_id:
+        return None
+    try:
+        return telegram.link_url(user)
+    except Exception as exc:
+        print(f"[Telegram FEHLER] getMe: {exc}")
+        return None
+
+
 @app.get("/profile", response_class=HTMLResponse)
 def profile_page(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     return templates.TemplateResponse(
-        "profile.html", {"request": request, "user": user, "themes": THEMES}
+        "profile.html",
+        {
+            "request": request,
+            "user": user,
+            "themes": THEMES,
+            "accents": ACCENTS,
+            "channels": notifier.CHANNELS.values(),
+            "user_channels": notifier.user_channels(user),
+            "telegram_link": _telegram_link(user),
+        },
     )
 
 
 @app.post("/profile/theme")
-def profile_theme(request: Request, theme: str = Form(...), db: Session = Depends(get_db)):
+def profile_theme(
+    request: Request,
+    theme: str = Form(...),
+    accent: str = Form("orange"),
+    db: Session = Depends(get_db),
+):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     if theme in THEMES:
         user.theme = theme
-        db.commit()
+    if accent in ACCENTS:
+        user.accent = accent
+    db.commit()
     return RedirectResponse("/profile?msg=theme_updated", status_code=303)
+
+
+@app.post("/profile/notifications")
+def profile_notifications(
+    request: Request,
+    phone: str = Form(""),
+    email: str = Form(""),
+    channels: List[str] = Form([]),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    normalized = notifier.normalize_phone(phone)
+    if normalized is None:
+        return RedirectResponse("/profile?msg=phone_invalid#benachrichtigungen", status_code=303)
+    mail = notifier.normalize_email(email)
+    if mail is None:
+        return RedirectResponse("/profile?msg=email_invalid#benachrichtigungen", status_code=303)
+    user.phone = normalized or None
+    user.email = mail or None
+    user.notify_channels = ",".join(c for c in channels if c in notifier.CHANNELS)
+    db.commit()
+    return RedirectResponse("/profile?msg=notify_updated#benachrichtigungen", status_code=303)
+
+
+@app.post("/profile/telegram/connect")
+def profile_telegram_connect(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    telegram = notifier.CHANNELS["telegram"]
+    try:
+        chat_id = telegram.find_chat_id(user)
+    except Exception as exc:
+        request.session["flash"] = f"Telegram: Fehler ({exc})."
+        return RedirectResponse("/profile#benachrichtigungen", status_code=303)
+    if not chat_id:
+        return RedirectResponse("/profile?msg=telegram_not_found#benachrichtigungen", status_code=303)
+    user.telegram_chat_id = chat_id
+    if "telegram" not in notifier.user_channels(user):
+        user.notify_channels = ",".join(notifier.user_channels(user) + ["telegram"])
+    db.commit()
+    return RedirectResponse("/profile?msg=telegram_connected#benachrichtigungen", status_code=303)
+
+
+@app.post("/profile/telegram/disconnect")
+def profile_telegram_disconnect(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    user.telegram_chat_id = None
+    user.notify_channels = ",".join(c for c in notifier.user_channels(user) if c != "telegram")
+    db.commit()
+    return RedirectResponse("/profile?msg=telegram_disconnected#benachrichtigungen", status_code=303)
+
+
+@app.post("/profile/notifications/test")
+def profile_notifications_test(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    results = scheduler.run_weekly_report(user.tenant_id, only_user=user) or []
+    if not results:
+        flash = "Nichts verschickt: kein eingeschalteter und eingerichteter Kanal."
+    else:
+        flash = " ".join(
+            f"{label}: verschickt." if err is None else f"{label}: Fehler ({err})."
+            for label, err in results
+        )
+    request.session["flash"] = flash
+    return RedirectResponse("/profile#benachrichtigungen", status_code=303)
 
 
 @app.post("/profile/password")
@@ -374,6 +804,127 @@ def dashboard(
             "from_date": from_date or "",
             "to_date": to_date or "",
             "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
+        },
+    )
+
+
+STAT_WORTE = {
+    "einsaetze": {"sg": "Einsatz", "pl": "Einsätze", "dat": "Einsätzen", "dauer": "Einsatzdauer",
+                  "art": "Einsatzart", "lang": "längster Einsatz", "kurz": "kürzester Einsatz"},
+    "uebungen": {"sg": "Übung", "pl": "Übungen", "dat": "Übungen", "dauer": "Übungsdauer",
+                 "art": "Übungsart", "lang": "längste Übung", "kurz": "kürzeste Übung"},
+    "gesamt": {"sg": "Dienst", "pl": "Dienste", "dat": "Diensten", "dauer": "Dauer",
+               "art": "Art", "lang": "längster Dienst", "kurz": "kürzester Dienst"},
+}
+
+
+@app.get("/statistiken", response_class=HTMLResponse)
+def statistiken(
+    request: Request,
+    preset: str = "all",
+    from_date: str = Query(None, alias="from"),
+    to_date: str = Query(None, alias="to"),
+    quelle: str = "einsaetze",
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+
+    if quelle not in crud.STAT_QUELLEN:
+        quelle = "einsaetze"
+    start, end = crud.resolve_range(preset, from_date, to_date)
+    stats = crud.get_extended_stats(db, start, end, quelle)
+    dienst = crud.dienst_summary(db, start, end)
+    charts = {k: stats[k] for k in (
+        "by_weekday", "by_month", "by_year", "by_hour", "by_duration", "avg_duration_by_art",
+    )}
+    charts["dienst_per_month"] = dienst["per_month"]
+    charts_json = json.dumps(charts).replace("</", "<\\/")
+
+    return templates.TemplateResponse(
+        "statistiken.html",
+        {
+            "request": request,
+            "user": user,
+            "stats": stats,
+            "dienst": dienst,
+            "quelle": quelle,
+            "quellen": crud.STAT_QUELLEN,
+            "W": STAT_WORTE[quelle],
+            "charts_json": charts_json,
+            "preset": preset,
+            "from_date": from_date or "",
+            "to_date": to_date or "",
+            "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
+        },
+    )
+
+
+KARTE_FARBEN = {
+    models.Art.brand.value: "#e03131",
+    models.Art.th.value: "#1c7ed6",
+    models.Art.dienstleistung.value: "#2f9e44",
+    models.Art.gefahrstoffe.value: "#f08c00",
+}
+
+
+@app.get("/karte", response_class=HTMLResponse)
+def karte(
+    request: Request,
+    preset: str = "all",
+    from_date: str = Query(None, alias="from"),
+    to_date: str = Query(None, alias="to"),
+    db: Session = Depends(get_db),
+):
+    """Karte aller Einsätze mit Position (Issue #40)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+
+    start, end = crud.resolve_range(preset, from_date, to_date)
+    q = db.query(models.Einsatz)
+    if start:
+        q = q.filter(models.Einsatz.start >= start)
+    if end:
+        q = q.filter(models.Einsatz.start < end)
+    points, ohne = [], 0
+    counts = {art: 0 for art in KARTE_FARBEN}
+    for e in q.order_by(models.Einsatz.start).all():
+        if e.lat is None or e.lon is None:
+            ohne += 1
+            continue
+        art = e.art.value if e.art else ""
+        counts[art] = counts.get(art, 0) + 1
+        points.append({
+            "id": e.id,
+            "nummer": e.nummer,
+            "datum": e.start.astimezone(crud.BERLIN).strftime("%d.%m.%Y %H:%M"),
+            "art": art,
+            "stichwort": e.alarmierung or "",
+            "ort": e.adresse or e.ort or "",
+            "lat": e.lat,
+            "lon": e.lon,
+        })
+
+    return templates.TemplateResponse(
+        "karte.html",
+        {
+            "request": request,
+            "user": user,
+            "points_json": json.dumps(points).replace("</", "<\\/"),
+            "colors_json": json.dumps(KARTE_FARBEN),
+            "farben": KARTE_FARBEN,
+            "counts": counts,
+            "anzahl": len(points),
+            "ohne_position": ohne,
+            "preset": preset,
+            "from_date": from_date or "",
+            "to_date": to_date or "",
+            "range_presets": crud.RANGE_PRESETS,
+            "range_label": crud.range_label(preset, from_date, to_date),
         },
     )
 
@@ -408,6 +959,25 @@ def einsaetze_list(request: Request, db: Session = Depends(get_db)):
     )
     return templates.TemplateResponse(
         "einsaetze_list.html", {"request": request, "user": user, "einsaetze": einsaetze}
+    )
+
+
+@app.get("/einsaetze/export.csv")
+def einsaetze_export_csv(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = (
+        db.query(models.Einsatz)
+        .options(joinedload(models.Einsatz.einsatzmittel))
+        .order_by(models.Einsatz.nummer)
+        .all()
+    )
+    filename = f"einsaetze-{datetime.now(crud.BERLIN):%Y-%m-%d}.csv"
+    return Response(
+        content=csv_import.export_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -470,6 +1040,10 @@ def einsatz_new(
     einsatzmittel_id: str = Form(""),
     angeschnauft: str = Form(None),
     agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    adresse: str = Form(""),
+    lat: str = Form(""),
+    lon: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -491,6 +1065,9 @@ def einsatz_new(
         einsatzmittel_id=int(einsatzmittel_id) if einsatzmittel_id else None,
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
+        agt_dauer_min=_parse_minutes(agt_dauer_min),
+        adresse=adresse.strip(),
+        **_parse_position(lat, lon),
     )
     return RedirectResponse("/einsaetze?msg=einsatz_created", status_code=303)
 
@@ -509,8 +1086,75 @@ def einsatz_detail(einsatz_id: int, request: Request, db: Session = Depends(get_
     if not einsatz:
         raise HTTPException(404, "Nicht gefunden")
     return templates.TemplateResponse(
-        "einsatz_detail.html", {"request": request, "user": user, "einsatz": einsatz}
+        "einsatz_detail.html",
+        {
+            "request": request,
+            "user": user,
+            "einsatz": einsatz,
+            "bilder": pictures.list_pictures(einsatz),
+            "bilder_ordner": pictures.folder_for(einsatz),
+        },
     )
+
+
+# ------------------------------------------- Erinnerungsbilder (Issue #29)
+
+def _einsatz_or_404(db: Session, einsatz_id: int):
+    einsatz = db.query(models.Einsatz).filter(models.Einsatz.id == einsatz_id).first()
+    if not einsatz:
+        raise HTTPException(404, "Nicht gefunden")
+    return einsatz
+
+
+@app.get("/einsaetze/{einsatz_id}/bilder/{filename}")
+def einsatz_bild(einsatz_id: int, filename: str, request: Request, download: int = 0,
+                 db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    try:
+        path = pictures.picture_path(einsatz, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return FileResponse(
+        path,
+        filename=path.name if download else None,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.post("/einsaetze/{einsatz_id}/bilder")
+def einsatz_bilder_upload(einsatz_id: int, request: Request,
+                          files: List[UploadFile] = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    skipped = False
+    for f in files:
+        if not f.filename:
+            continue
+        if not pictures.save_picture(db, einsatz, f):
+            skipped = True
+    msg = "bilder_typ" if skipped else "bilder_saved"
+    return RedirectResponse(f"/einsaetze/{einsatz.id}?msg={msg}#bilder", status_code=303)
+
+
+@app.post("/einsaetze/{einsatz_id}/bilder/{filename}/delete")
+def einsatz_bild_delete(einsatz_id: int, filename: str, request: Request,
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    einsatz = _einsatz_or_404(db, einsatz_id)
+    try:
+        pictures.delete_picture(einsatz, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return RedirectResponse(f"/einsaetze/{einsatz.id}?msg=bild_deleted#bilder", status_code=303)
 
 
 @app.get("/einsaetze/{einsatz_id}/edit", response_class=HTMLResponse)
@@ -543,6 +1187,10 @@ def einsatz_edit(
     einsatzmittel_id: str = Form(""),
     angeschnauft: str = Form(None),
     agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    adresse: str = Form(""),
+    lat: str = Form(""),
+    lon: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -569,6 +1217,9 @@ def einsatz_edit(
         einsatzmittel_id=int(einsatzmittel_id) if einsatzmittel_id else None,
         angeschnauft=bool(angeschnauft),
         agt=models.AgtGeraet(agt) if agt else None,
+        agt_dauer_min=_parse_minutes(agt_dauer_min),
+        adresse=adresse.strip(),
+        **_parse_position(lat, lon),
     )
     return RedirectResponse(f"/einsaetze/{einsatz.id}?msg=einsatz_updated", status_code=303)
 
@@ -584,6 +1235,569 @@ def einsatz_delete(einsatz_id: int, request: Request, db: Session = Depends(get_
         raise HTTPException(404, "Nicht gefunden")
     crud.delete_einsatz(db, einsatz)
     return RedirectResponse("/einsaetze?msg=einsatz_deleted", status_code=303)
+
+
+# ------------------------------------------- Adresssuche für die Karte (#35)
+
+@app.get("/geocode")
+def geocode_search(request: Request, q: str = "", db: Session = Depends(get_db)):
+    """Sucht eine Adresse bei OSM Nominatim (nur auf Knopfdruck im Einsatzformular)."""
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401, "Nicht angemeldet")
+    require_admin(user)
+    import geocode
+    from fastapi.responses import JSONResponse
+
+    try:
+        result = geocode.search(q[:255], APP_VERSION)
+    except Exception as exc:
+        return JSONResponse({"error": f"Suche nicht möglich: {exc}"}, status_code=502)
+    if not result:
+        return JSONResponse({"error": "Adresse nicht gefunden. Setz die Stecknadel einfach von Hand."}, status_code=404)
+    return result
+
+
+# ------------------------------------------------ Jahresrückblick (#43) --
+
+@app.get("/jahresrueckblick", response_class=HTMLResponse)
+def jahresrueckblick_page(request: Request, jahr: int = None, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    now = datetime.now(crud.BERLIN)
+    # Im Januar zeigt die Seite zuerst das abgeschlossene Vorjahr
+    jahr = jahr or (now.year - 1 if now.month == 1 else now.year)
+    d = jahresrueckblick.data(db, jahr)
+    return templates.TemplateResponse(
+        "jahresrueckblick.html",
+        {
+            "request": request,
+            "user": user,
+            "r": d,
+            "jahre": jahresrueckblick.jahre(db),
+            "points_json": json.dumps(d["points"]).replace("</", "<\\/"),
+        },
+    )
+
+
+@app.get("/jahresrueckblick/{jahr}.pdf")
+def jahresrueckblick_pdf(jahr: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    if not 1990 <= jahr <= 2100:
+        raise HTTPException(404, "Nicht gefunden")
+    try:
+        pdf = jahresrueckblick.render_pdf(db, jahr, APP_VERSION)
+    except Exception as exc:
+        logger.exception("Jahresrückblick-PDF fehlgeschlagen")
+        raise HTTPException(500, f"PDF konnte nicht erstellt werden: {exc}")
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="jahresrueckblick-{jahr}.pdf"',
+        "Cache-Control": "private, no-cache",
+    })
+
+
+@app.post("/profile/rueckblick/test")
+def profile_rueckblick_test(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    jahr = datetime.now(crud.BERLIN).year - 1
+    try:
+        results = jahresrueckblick.send(db, jahr, APP_VERSION, only_user=user)
+    except Exception as exc:
+        results = [("PDF", str(exc))]
+    if not results:
+        flash = "Nichts verschickt: kein eingeschalteter und eingerichteter Kanal."
+    else:
+        flash = f"Jahresrückblick {jahr}: " + " ".join(
+            f"{label}: verschickt." if err is None else f"{label}: Fehler ({err})." for label, err in results)
+    request.session["flash"] = flash
+    return RedirectResponse("/profile#benachrichtigungen", status_code=303)
+
+
+# ------------------------------------------------------- Übungen (#42) --
+
+def _uebung_or_404(db: Session, uebung_id: int):
+    u = db.query(models.Uebung).filter(models.Uebung.id == uebung_id).first()
+    if not u:
+        raise HTTPException(404, "Nicht gefunden")
+    return u
+
+
+def _uebung_form_context(request: Request, user, uebung=None):
+    return {
+        "request": request,
+        "user": user,
+        "uebung": uebung,
+        "arten": models.UEBUNG_ARTEN,
+        "funktion_options": [f for f in models.Funktion if f != models.Funktion.in_bereitstellung],
+        "agt_options": list(models.AgtGeraet),
+    }
+
+
+def _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung):
+    u.start = _parse_local_dt(start)
+    u.ende = max(_parse_local_dt(ende), u.start)
+    u.thema = thema.strip()[:255] or "Übung"
+    u.art = art if art in models.UEBUNG_ARTEN else "sonstiges"
+    u.ort = ort.strip()[:255] or None
+    u.funktion = models.Funktion(funktion) if funktion in {f.value for f in models.Funktion} else None
+    u.angeschnauft = bool(angeschnauft)
+    u.agt = models.AgtGeraet(agt) if u.angeschnauft and agt in {g.value for g in models.AgtGeraet} else None
+    u.agt_dauer_min = _parse_minutes(agt_dauer_min) if u.angeschnauft else None
+    u.bemerkung = bemerkung.strip() or None
+
+
+@app.get("/uebungen", response_class=HTMLResponse)
+def uebungen_list(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = db.query(models.Uebung).order_by(models.Uebung.start.desc()).all()
+    stunden = round(sum((u.ende - u.start).total_seconds() for u in rows) / 3600, 1)
+    return templates.TemplateResponse(
+        "uebungen_list.html", {"request": request, "user": user, "uebungen": rows, "stunden": stunden}
+    )
+
+
+@app.get("/uebungen/export.csv")
+def uebungen_export_csv(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    rows = db.query(models.Uebung).order_by(models.Uebung.start).all()
+    filename = f"uebungen-{datetime.now(crud.BERLIN):%Y-%m-%d}.csv"
+    return Response(
+        content=csv_import.export_uebungen_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/uebungen/new", response_class=HTMLResponse)
+def uebung_new_form(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    return templates.TemplateResponse("uebung_form.html", _uebung_form_context(request, user))
+
+
+@app.post("/uebungen/new")
+def uebung_new(
+    request: Request,
+    start: str = Form(...),
+    ende: str = Form(...),
+    thema: str = Form(...),
+    art: str = Form("uebungsdienst"),
+    ort: str = Form(""),
+    funktion: str = Form(""),
+    angeschnauft: str = Form(None),
+    agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = models.Uebung()
+    _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung)
+    db.add(u)
+    db.commit()
+    return RedirectResponse(f"/uebungen/{u.id}?msg=uebung_created", status_code=303)
+
+
+@app.get("/uebungen/{uebung_id}", response_class=HTMLResponse)
+def uebung_detail(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    u = _uebung_or_404(db, uebung_id)
+    return templates.TemplateResponse(
+        "uebung_detail.html",
+        {
+            "request": request,
+            "user": user,
+            "uebung": u,
+            "bilder": pictures.list_pictures(u),
+            "bilder_ordner": u.bilder_ordner or pictures.folder_for(u),
+        },
+    )
+
+
+@app.get("/uebungen/{uebung_id}/edit", response_class=HTMLResponse)
+def uebung_edit_form(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    return templates.TemplateResponse(
+        "uebung_form.html", _uebung_form_context(request, user, _uebung_or_404(db, uebung_id))
+    )
+
+
+@app.post("/uebungen/{uebung_id}/edit")
+def uebung_edit(
+    uebung_id: int,
+    request: Request,
+    start: str = Form(...),
+    ende: str = Form(...),
+    thema: str = Form(...),
+    art: str = Form("uebungsdienst"),
+    ort: str = Form(""),
+    funktion: str = Form(""),
+    angeschnauft: str = Form(None),
+    agt: str = Form(""),
+    agt_dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    _apply_uebung_form(u, start, ende, thema, art, ort, funktion, angeschnauft, agt, agt_dauer_min, bemerkung)
+    db.commit()
+    return RedirectResponse(f"/uebungen/{u.id}?msg=uebung_updated", status_code=303)
+
+
+@app.post("/uebungen/{uebung_id}/delete")
+def uebung_delete(uebung_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    pictures.delete_folder(u)
+    db.delete(u)
+    db.commit()
+    return RedirectResponse("/uebungen?msg=uebung_deleted", status_code=303)
+
+
+@app.get("/uebungen/{uebung_id}/bilder/{filename}")
+def uebung_bild(uebung_id: int, filename: str, request: Request, download: int = 0,
+                db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    u = _uebung_or_404(db, uebung_id)
+    try:
+        path = pictures.picture_path(u, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return FileResponse(path, filename=path.name if download else None,
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/uebungen/{uebung_id}/bilder")
+def uebung_bilder_upload(uebung_id: int, request: Request,
+                         files: List[UploadFile] = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    skipped = False
+    for f in files:
+        if f.filename and not pictures.save_picture(db, u, f):
+            skipped = True
+    msg = "bilder_typ" if skipped else "bilder_saved"
+    return RedirectResponse(f"/uebungen/{u.id}?msg={msg}#bilder", status_code=303)
+
+
+@app.post("/uebungen/{uebung_id}/bilder/{filename}/delete")
+def uebung_bild_delete(uebung_id: int, filename: str, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    u = _uebung_or_404(db, uebung_id)
+    try:
+        pictures.delete_picture(u, filename)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Nicht gefunden")
+    return RedirectResponse(f"/uebungen/{u.id}?msg=bild_deleted#bilder", status_code=303)
+
+
+# ------------------------------------------------ Atemschutzpass (#32) --
+
+def _parse_date(value: str):
+    try:
+        return datetime.strptime((value or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+@app.get("/atemschutz", response_class=HTMLResponse)
+def atemschutz_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    p = atemschutz.get_pass(db)
+    check_list = atemschutz.checks(db, p)
+    return templates.TemplateResponse(
+        "atemschutz.html",
+        {
+            "request": request,
+            "user": user,
+            "pass_": p,
+            "akte": personalakte.get_akte(db),
+            "lehrgaenge": atemschutz.lehrgaenge(db),
+            "checks": check_list,
+            "overall": atemschutz.overall(check_list),
+            "eintraege": atemschutz.eintraege(db),
+            "arten": models.EINTRAG_ARTEN,
+            "agt_options": list(models.AgtGeraet),
+            "tenant": db.get(models.Tenant, user.tenant_id),
+            "today": atemschutz.today(),
+            "fmt": atemschutz.fmt,
+        },
+    )
+
+
+# --------------------------------------------------- Personalakte (#41) --
+
+def _akte_redirect(msg: str, anchor: str = ""):
+    return RedirectResponse(f"/personalakte?msg={msg}{'#' + anchor if anchor else ''}", status_code=303)
+
+
+@app.get("/personalakte", response_class=HTMLResponse)
+def personalakte_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    akte = personalakte.get_akte(db)
+    rows = personalakte.eintraege(db)
+    bundesland = crud.get_settings(db).bundesland
+    by = {b: [r for r in rows if r.bereich == b] for b in models.AKTE_BEREICHE}
+    asr = (db.query(models.AtemschutzEintrag)
+           .order_by(models.AtemschutzEintrag.datum.desc(), models.AtemschutzEintrag.id.desc()).all())
+    return templates.TemplateResponse(
+        "personalakte.html",
+        {
+            "request": request,
+            "user": user,
+            "akte": akte,
+            "by": by,
+            "laufbahn_rows": sorted(
+                (r for r in rows if r.bereich in models.LAUFBAHN_BEREICHE),
+                key=lambda r: (r.datum or date.min, r.id), reverse=True),
+            "laufbahn": personalakte.laufbahn(rows),
+            "dienstzeit": personalakte.dienstzeit(akte.eintritt),
+            "fs_status": {r.id: personalakte.fuehrerschein_status(r) for r in by["fuehrerschein"]},
+            "atemschutz_eintraege": asr,
+            "bereiche": models.AKTE_BEREICHE,
+            "arten": models.EINTRAG_ARTEN,
+            "agt_options": list(models.AgtGeraet),
+            "lehrgaenge": personalakte.LEHRGAENGE,
+            "fuehrerscheine": personalakte.FUEHRERSCHEINE,
+            "dienstgrade": personalakte.dienstgrade(bundesland),
+            "funktionen": personalakte.funktionen(bundesland),
+            "auszeichnungen": personalakte.auszeichnungen(bundesland),
+            "bundesland": personalakte.BUNDESLAENDER.get(bundesland),
+            "ist_agt": personalakte.ist_agt,
+            "ist_csa": personalakte.ist_csa,
+            "today": atemschutz.today(),
+            "fmt": atemschutz.fmt,
+        },
+    )
+
+
+@app.post("/personalakte/stammdaten")
+def personalakte_stammdaten(
+    request: Request,
+    name: str = Form(""),
+    geburtsdatum: str = Form(""),
+    feuerwehr: str = Form(""),
+    eintritt: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    akte = personalakte.get_akte(db)
+    akte.name = name.strip() or None
+    akte.geburtsdatum = _parse_date(geburtsdatum)
+    akte.feuerwehr = feuerwehr.strip() or None
+    akte.eintritt = _parse_date(eintritt)
+    db.commit()
+    return _akte_redirect("akte_saved", "stammdaten")
+
+
+@app.get("/personalakte/foto")
+def personalakte_foto(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401)
+    try:
+        path = personalakte.foto_path(personalakte.get_akte(db))
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Kein Foto")
+    return FileResponse(path, headers={"Cache-Control": "private, no-cache"})
+
+
+@app.post("/personalakte/foto")
+def personalakte_foto_upload(request: Request, foto: UploadFile = File(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    akte = personalakte.get_akte(db)
+    if not personalakte.save_foto(akte, foto):
+        return _akte_redirect("foto_typ", "stammdaten")
+    db.commit()
+    return _akte_redirect("foto_saved", "stammdaten")
+
+
+@app.post("/personalakte/foto/delete")
+def personalakte_foto_delete(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    akte = personalakte.get_akte(db)
+    personalakte.delete_foto(akte)
+    db.commit()
+    return _akte_redirect("foto_deleted", "stammdaten")
+
+
+@app.post("/personalakte/eintraege/new")
+def personalakte_eintrag_new(
+    request: Request,
+    bereich: str = Form(...),
+    titel: str = Form(""),
+    datum: str = Form(""),
+    bis: str = Form(""),
+    ort: str = Form(""),
+    bemerkung: str = Form(""),
+    nachweis: UploadFile = File(None),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    anchor = "laufbahn" if bereich in models.LAUFBAHN_BEREICHE else bereich
+    if bereich not in models.AKTE_BEREICHE or not titel.strip():
+        return _akte_redirect("akte_eintrag_invalid", anchor)
+    e = models.AkteEintrag(
+        bereich=bereich,
+        titel=titel.strip()[:255],
+        datum=_parse_date(datum),
+        bis=_parse_date(bis) if bereich in ("fuehrerschein", "bestellung") else None,
+        ort=ort.strip()[:255] or None,
+        bemerkung=bemerkung.strip() or None,
+    )
+    db.add(e)
+    db.commit()
+    msg = "eintrag_saved"
+    if nachweis is not None and nachweis.filename:
+        if personalakte.save_nachweis(e, nachweis):
+            db.commit()
+        else:
+            msg = "nachweis_typ"
+    return _akte_redirect(msg, anchor)
+
+
+def _akte_eintrag(db, eintrag_id: int):
+    e = db.query(models.AkteEintrag).filter(models.AkteEintrag.id == eintrag_id).first()
+    if not e:
+        raise HTTPException(404, "Nicht gefunden")
+    return e
+
+
+@app.get("/personalakte/eintraege/{eintrag_id}/nachweis")
+def personalakte_nachweis(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        raise HTTPException(401)
+    e = _akte_eintrag(db, eintrag_id)
+    try:
+        path = personalakte.nachweis_path(e)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Kein Nachweis")
+    return FileResponse(path, filename=e.nachweis, content_disposition_type="inline",
+                        headers={"Cache-Control": "private, no-cache"})
+
+
+@app.post("/personalakte/eintraege/{eintrag_id}/delete")
+def personalakte_eintrag_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    e = _akte_eintrag(db, eintrag_id)
+    anchor = "laufbahn" if e.bereich in models.LAUFBAHN_BEREICHE else e.bereich
+    personalakte.delete_nachweis(e)
+    db.delete(e)
+    db.commit()
+    return _akte_redirect("eintrag_deleted", anchor)
+
+
+@app.post("/personalakte/atemschutz/new")
+def personalakte_atemschutz_new(
+    request: Request,
+    art: str = Form(...),
+    datum: str = Form(""),
+    gueltig_bis: str = Form(""),
+    ort: str = Form(""),
+    geraet: str = Form(""),
+    dauer_min: str = Form(""),
+    bemerkung: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    d = _parse_date(datum)
+    bis = _parse_date(gueltig_bis)
+    if art not in models.EINTRAG_ARTEN or not d or (art == "g26" and not bis):
+        return _akte_redirect("eintrag_invalid", "atemschutz")
+    db.add(models.AtemschutzEintrag(
+        art=art,
+        datum=d,
+        gueltig_bis=bis if art == "g26" else None,
+        ort=ort.strip() or None,
+        geraet=models.AgtGeraet(geraet) if geraet in {g.value for g in models.AgtGeraet} else None,
+        dauer_min=_parse_minutes(dauer_min),
+        bemerkung=bemerkung.strip() or None,
+    ))
+    db.commit()
+    return _akte_redirect("eintrag_saved", "atemschutz")
+
+
+@app.post("/personalakte/atemschutz/{eintrag_id}/delete")
+def personalakte_atemschutz_delete(eintrag_id: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    e = db.query(models.AtemschutzEintrag).filter(models.AtemschutzEintrag.id == eintrag_id).first()
+    if not e:
+        raise HTTPException(404, "Nicht gefunden")
+    db.delete(e)
+    db.commit()
+    return _akte_redirect("eintrag_deleted", "atemschutz")
+
+
+@app.post("/settings/bundesland")
+def settings_bundesland(request: Request, bundesland: str = Form(""), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+    settings = crud.get_settings(db)
+    settings.bundesland = bundesland if bundesland in personalakte.BUNDESLAENDER else None
+    db.commit()
+    return RedirectResponse("/settings?msg=bundesland_ok#bundesland", status_code=303)
 
 
 # ----------------------------------------------------------- Fahrzeuge ----
@@ -640,7 +1854,6 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
 
     settings = crud.get_settings(db)
     users = db.query(models.User).order_by(models.User.username).all()
-    backups = backup.list_backups()
 
     return templates.TemplateResponse(
         "settings.html",
@@ -649,8 +1862,10 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
             "user": user,
             "settings": settings,
             "users": users,
-            "backups": backups,
+            "tenant": db.get(models.Tenant, user.tenant_id),
             "weekdays": crud.WEEKDAYS,
+            "channels": notifier.CHANNELS.values(),
+            "bundeslaender": personalakte.BUNDESLAENDER,
         },
     )
 
@@ -660,8 +1875,6 @@ def settings_schedule(
     request: Request,
     weekly_report_day: str = Form(...),
     weekly_report_time: str = Form(...),
-    backup_time: str = Form(...),
-    backup_retention: int = Form(...),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -672,8 +1885,6 @@ def settings_schedule(
     settings = crud.get_settings(db)
     settings.weekly_report_day = weekly_report_day
     settings.weekly_report_time = weekly_report_time
-    settings.backup_time = backup_time
-    settings.backup_retention = max(1, backup_retention)
     db.commit()
 
     scheduler.reschedule(app.state.scheduler)
@@ -708,7 +1919,7 @@ def settings_send_weekly_report_now(request: Request, db: Session = Depends(get_
     if not user:
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
-    scheduler.run_weekly_report()
+    scheduler.run_weekly_report(user.tenant_id)
     return RedirectResponse("/settings?msg=weekly_ok#email", status_code=303)
 
 
@@ -720,6 +1931,7 @@ def settings_user_new(
     username: str = Form(...),
     password: str = Form(...),
     role: str = Form(...),
+    phone: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = current_user(request, db)
@@ -727,14 +1939,21 @@ def settings_user_new(
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
 
-    if db.query(models.User).filter(models.User.username == username).first():
+    if (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == username).first()
+    ):
         return RedirectResponse("/settings?msg=user_exists#benutzer", status_code=303)
+    normalized_phone = notifier.normalize_phone(phone)
+    if normalized_phone is None:
+        return RedirectResponse("/settings?msg=phone_invalid#benutzer", status_code=303)
 
     role_enum = models.Role.admin if role == "admin" else models.Role.viewer
     new_user = models.User(
         username=username,
         password_hash=auth.hash_password(password),
         role=role_enum,
+        phone=normalized_phone or None,
     )
     db.add(new_user)
     db.commit()
@@ -772,6 +1991,29 @@ def settings_user_role(
     target.role = role_enum
     db.commit()
     return RedirectResponse("/settings?msg=user_role_updated#benutzer", status_code=303)
+
+
+@app.post("/settings/users/{user_id}/phone")
+def settings_user_phone(
+    user_id: int,
+    request: Request,
+    phone: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_admin(user)
+
+    target = db.query(models.User).filter(models.User.id == user_id).first()
+    if not target:
+        raise HTTPException(404, "Nicht gefunden")
+    normalized = notifier.normalize_phone(phone)
+    if normalized is None:
+        return RedirectResponse("/settings?msg=phone_invalid#benutzer", status_code=303)
+    target.phone = normalized or None
+    db.commit()
+    return RedirectResponse("/settings?msg=phone_updated#benutzer", status_code=303)
 
 
 @app.post("/settings/users/{user_id}/delete")
@@ -817,39 +2059,275 @@ def settings_user_2fa_disable(user_id: int, request: Request, db: Session = Depe
     return RedirectResponse("/settings?msg=totp_disabled#benutzer", status_code=303)
 
 
-# ------------------------------------------------------------- Backups ----
+# ----------------------------------- Datensicherung des Mandanten (#27) ---
 
-@app.post("/settings/backups/run")
-def settings_backup_run(request: Request, db: Session = Depends(get_db)):
+@app.get("/settings/bilder.tar.gz")
+def settings_pictures_archive(request: Request, db: Session = Depends(get_db)):
+    """Alle Erinnerungsbilder des eigenen Mandanten als tar.gz."""
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
     require_admin(user)
+    import tempfile
+    from starlette.background import BackgroundTask
+
+    fd, tmp = tempfile.mkstemp(suffix=".tar.gz")
+    os.close(fd)
+    pictures.build_tenant_archive(user.tenant_id, Path(tmp))
+    filename = f"bilder-{datetime.now(crud.BERLIN):%Y-%m-%d}.tar.gz"
+    return FileResponse(
+        tmp, filename=filename, media_type="application/gzip",
+        background=BackgroundTask(os.unlink, tmp),
+    )
+
+
+# ------------------------------------------- Elite-Admin: Mandanten (#27) --
+
+def _admin_redirect(msg: str, anchor: str = "mandanten"):
+    return RedirectResponse(f"/admin?msg={msg}#{anchor}", status_code=303)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+
+    tenants = db.query(models.Tenant).order_by(models.Tenant.name).all()
+    # Nur Benutzername und Rolle der Mandanten-Benutzer, keine Einsatzdaten
+    users = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.tenant_id.isnot(None))
+        .order_by(models.User.username).all()
+    )
+    users_by_tenant = {}
+    for u in users:
+        users_by_tenant.setdefault(u.tenant_id, []).append(u)
+    return templates.TemplateResponse(
+        "admin.html",
+        {
+            "request": request,
+            "user": user,
+            "tenants": tenants,
+            "users_by_tenant": users_by_tenant,
+            "settings": crud.get_settings(db),
+            "backups": backup.list_backups(),
+            "smtp": emailer.get_config(),
+            "tls_modes": emailer.TLS_MODES,
+        },
+    )
+
+
+@app.post("/admin/smtp")
+def admin_smtp(
+    request: Request,
+    smtp_host: str = Form(""),
+    smtp_port: str = Form(""),
+    smtp_tls: str = Form("starttls"),
+    smtp_from: str = Form(""),
+    smtp_user: str = Form(""),
+    smtp_password: str = Form(""),
+    smtp_password_clear: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.smtp_host = smtp_host.strip() or None
+    try:
+        port = int(smtp_port)
+        settings.smtp_port = port if 0 < port < 65536 else None
+    except ValueError:
+        settings.smtp_port = None
+    settings.smtp_tls = smtp_tls if smtp_tls in emailer.TLS_MODES else "starttls"
+    settings.smtp_from = smtp_from.strip() or None
+    settings.smtp_user = smtp_user.strip() or None
+    if smtp_password_clear:
+        settings.smtp_password = None
+    elif smtp_password:
+        settings.smtp_password = smtp_password
+    db.commit()
+    return RedirectResponse("/admin?msg=smtp_saved#email", status_code=303)
+
+
+@app.post("/admin/footer")
+def admin_footer(
+    request: Request,
+    footer_impressum: str = Form(""),
+    footer_datenschutz: str = Form(""),
+    footer_freitext: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Impressum, Datenschutz und Freitext im Footer (Issue #51)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.footer_impressum = footer_impressum.strip() or None
+    settings.footer_datenschutz = footer_datenschutz.strip() or None
+    settings.footer_freitext = footer_freitext.strip() or None
+    db.commit()
+    rechtliches.cache_leeren()
+    return RedirectResponse("/admin?msg=footer_saved#footer", status_code=303)
+
+
+@app.post("/admin/smtp/test")
+def admin_smtp_test(request: Request, to: str = Form(...), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    address = notifier.normalize_email(to)
+    if not address:
+        request.session["flash"] = "Testmail: Adresse ungültig."
+        return RedirectResponse("/admin#email", status_code=303)
+    try:
+        emailer.send_mail(address, "Fire Elite: Testmail",
+                          "Diese Testmail zeigt, dass der E-Mail-Server richtig eingerichtet ist.",
+                          raise_errors=True)
+        request.session["flash"] = f"Testmail an {address} verschickt."
+    except Exception as exc:
+        request.session["flash"] = f"Testmail fehlgeschlagen: {exc}"
+    return RedirectResponse("/admin#email", status_code=303)
+
+
+@app.post("/admin/tenants/new")
+def admin_tenant_new(
+    request: Request,
+    name: str = Form(...),
+    admin_username: str = Form(...),
+    admin_password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    try:
+        crud.create_tenant(db, name, admin_username, admin_password)
+    except ValueError as exc:
+        request.session["flash"] = str(exc)
+        return RedirectResponse("/admin#mandanten", status_code=303)
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("tenant_created")
+
+
+@app.post("/admin/tenants/{tenant_id}/rename")
+def admin_tenant_rename(tenant_id: int, request: Request, name: str = Form(...),
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    tenant = db.get(models.Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "Nicht gefunden")
+    name = name.strip()
+    clash = db.query(models.Tenant).filter(models.Tenant.name == name, models.Tenant.id != tenant_id).first()
+    if not name or clash:
+        request.session["flash"] = f"Einen Mandanten „{name}“ gibt es schon." if clash else "Name fehlt."
+        return RedirectResponse("/admin#mandanten", status_code=303)
+    tenant.name = name
+    db.commit()
+    return _admin_redirect("tenant_renamed")
+
+
+@app.post("/admin/tenants/{tenant_id}/delete")
+def admin_tenant_delete(tenant_id: int, request: Request, confirm_name: str = Form(""),
+                        db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    tenant = db.get(models.Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "Nicht gefunden")
+    if confirm_name.strip() != tenant.name:
+        return _admin_redirect("tenant_delete_confirm")
+    db.rollback()
+    crud.delete_tenant(tenant_id)
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("tenant_deleted")
+
+
+@app.post("/admin/users/{user_id}/password")
+def admin_user_password(user_id: int, request: Request, password: str = Form(...),
+                        db: Session = Depends(get_db)):
+    """Passwort eines Mandanten-Admins zurücksetzen (z.B. vergessen)."""
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    target = (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.id == user_id, models.User.tenant_id.isnot(None)).first()
+    )
+    if not target or target.role != models.Role.admin:
+        raise HTTPException(404, "Nicht gefunden")
+    if len(password) < 8:
+        return _admin_redirect("password_short")
+    target.password_hash = auth.hash_password(password)
+    db.commit()
+    return _admin_redirect("password_reset")
+
+
+# ------------------------------------------ Elite-Admin: Backups (global) --
+
+@app.post("/admin/backup-schedule")
+def admin_backup_schedule(
+    request: Request,
+    backup_time: str = Form(...),
+    backup_retention: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
+    settings = crud.get_settings(db)
+    settings.backup_time = backup_time
+    settings.backup_retention = max(1, backup_retention)
+    db.commit()
+    scheduler.reschedule(app.state.scheduler)
+    return _admin_redirect("schedule_ok", "backups")
+
+
+@app.post("/admin/backups/run")
+def admin_backup_run(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    require_elite(user)
 
     settings = crud.get_settings(db)
     try:
         backup.run_backup(retention=settings.backup_retention)
-        return RedirectResponse("/settings?msg=backup_ok#backups", status_code=303)
+        return _admin_redirect("backup_ok", "backups")
     except Exception:
-        return RedirectResponse("/settings?msg=backup_error#backups", status_code=303)
+        return _admin_redirect("backup_error", "backups")
 
 
-@app.get("/settings/backups/{filename}/download")
-def settings_backup_download(filename: str, request: Request, db: Session = Depends(get_db)):
+@app.get("/admin/backups/{filename}/download")
+def admin_backup_download(filename: str, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     try:
         path = backup.backup_path(filename)
     except FileNotFoundError:
         raise HTTPException(404, "Backup nicht gefunden")
-    return FileResponse(path, filename=filename, media_type="application/gzip")
+    media = "application/x-tar" if filename.endswith(".tar") else "application/gzip"
+    return FileResponse(path, filename=filename, media_type=media)
 
 
-@app.post("/settings/backups/{filename}/restore")
-def settings_backup_restore(
+@app.post("/admin/backups/{filename}/restore")
+def admin_backup_restore(
     filename: str,
     request: Request,
     confirm: str = Form(""),
@@ -858,24 +2336,30 @@ def settings_backup_restore(
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     if confirm != "JA":
-        return RedirectResponse("/settings?msg=restore_not_confirmed#backups", status_code=303)
+        return _admin_redirect("restore_not_confirmed", "backups")
 
+    # Offene Transaktion dieser Anfrage beenden: sie hält Sperren auf „users“
+    # (vom Login-Check), und das DROP TABLE im Dump würde sonst ewig darauf warten.
+    db.rollback()
+    db.close()
     try:
         backup.restore_backup(filename)
-        return RedirectResponse("/settings?msg=restore_ok#backups", status_code=303)
+        bootstrap()
+        scheduler.reschedule(app.state.scheduler)
+        return _admin_redirect("restore_ok", "backups")
     except Exception:
-        return RedirectResponse("/settings?msg=restore_error#backups", status_code=303)
+        return _admin_redirect("restore_error", "backups")
 
 
-@app.post("/settings/backups/{filename}/delete")
-def settings_backup_delete(filename: str, request: Request, db: Session = Depends(get_db)):
+@app.post("/admin/backups/{filename}/delete")
+def admin_backup_delete(filename: str, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if not user:
         return RedirectResponse("/login", status_code=303)
-    require_admin(user)
+    require_elite(user)
 
     backup.delete_backup(filename)
-    return RedirectResponse("/settings?msg=backup_deleted#backups", status_code=303)
+    return _admin_redirect("backup_deleted", "backups")

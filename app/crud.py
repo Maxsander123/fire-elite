@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 import models
+import pictures
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -40,14 +41,83 @@ RANGE_PRESETS = [
 # --------------------------------------------------------------- Settings
 
 def get_settings(db: Session) -> "models.Settings":
-    """Holt die (einzige) Settings-Zeile, legt sie mit Defaults an falls nötig."""
-    settings = db.query(models.Settings).filter(models.Settings.id == 1).first()
+    """Holt die Settings-Zeile des aktuellen Mandanten (beim Elite-Admin bzw. in
+    einer Session ohne Mandant: die globale Zeile), legt sie bei Bedarf an."""
+    settings = db.query(models.Settings).first()
     if not settings:
-        settings = models.Settings(id=1)
+        new_id = (
+            db.query(func.max(models.Settings.id)).execution_options(all_tenants=True).scalar() or 0
+        ) + 1
+        settings = models.Settings(id=new_id)
         db.add(settings)
         db.commit()
         db.refresh(settings)
     return settings
+
+
+# ------------------------------------------------- Mandanten (Issue #27)
+
+def init_tenant(tenant_id: int, admin_email: str = None):
+    """Grundausstattung eines Mandanten: reserviertes Einsatzmittel und
+    Einstellungen. Wiederholbar (läuft bei jedem Start)."""
+    import tenancy
+
+    db = tenancy.tenant_session(tenant_id)
+    try:
+        bereitstellung_einsatzmittel_id(db)
+        db.commit()
+        settings = get_settings(db)
+        if admin_email and not settings.admin_email:
+            settings.admin_email = admin_email
+            db.commit()
+    finally:
+        db.close()
+
+
+def create_tenant(db: Session, name: str, admin_username: str, admin_password: str):
+    """Neuer Mandant mit seinem ersten Admin. db ist eine Session des Elite-Admins."""
+    import auth
+
+    name = (name or "").strip()
+    admin_username = (admin_username or "").strip()
+    if not name or not admin_username or not admin_password:
+        raise ValueError("Name, Benutzername und Passwort sind Pflicht.")
+    if db.query(models.Tenant).filter(models.Tenant.name == name).first():
+        raise ValueError(f"Einen Mandanten „{name}“ gibt es schon.")
+    if (
+        db.query(models.User).execution_options(all_tenants=True)
+        .filter(models.User.username == admin_username).first()
+    ):
+        raise ValueError(f"Den Benutzernamen „{admin_username}“ gibt es schon.")
+    tenant = models.Tenant(name=name)
+    db.add(tenant)
+    db.flush()
+    db.add(models.User(
+        username=admin_username,
+        password_hash=auth.hash_password(admin_password),
+        role=models.Role.admin,
+        tenant_id=tenant.id,
+    ))
+    db.commit()
+    init_tenant(tenant.id)
+    return tenant
+
+
+def delete_tenant(tenant_id: int):
+    """Löscht einen Mandanten mit allen Einsätzen, Fahrzeugen, Einstellungen,
+    Benutzern und Bildern."""
+    import tenancy
+
+    db = tenancy.system_session()
+    try:
+        for model in (models.AtemschutzEintrag, models.AtemschutzPass, models.Einsatz,
+                      models.Einsatzmittel, models.Settings, models.User):
+            db.query(model).filter(model.tenant_id == tenant_id).delete(synchronize_session=False)
+        db.query(models.Tenant).filter(models.Tenant.id == tenant_id).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+    pictures.delete_tenant_dir(tenant_id)
 
 
 # ---------------------------------------------------------- Einsatzmittel
@@ -194,7 +264,8 @@ def normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt):
 
 
 def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eingesetzt,
-                    alarmierung, bemerkungen, einsatzmittel_id, angeschnauft, agt) -> "models.Einsatz":
+                    alarmierung, bemerkungen, einsatzmittel_id, angeschnauft, agt,
+                    agt_dauer_min=None, adresse=None, lat=None, lon=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -215,16 +286,22 @@ def create_einsatz(db: Session, *, nummer, start, ende, ort, art, funktion, eing
         einsatzmittel_id=einsatzmittel_id,
         angeschnauft=angeschnauft,
         agt=agt,
+        agt_dauer_min=agt_dauer_min if angeschnauft else None,
+        adresse=adresse or None,
+        lat=lat,
+        lon=lon,
     )
     db.add(einsatz)
     db.commit()
     db.refresh(einsatz)
+    pictures.sync_folders(db)  # nachgerückte Einsätze: Bildordner umbenennen
     return einsatz
 
 
 def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, ende, ort, art,
                     funktion, eingesetzt, alarmierung, bemerkungen, einsatzmittel_id,
-                    angeschnauft, agt) -> "models.Einsatz":
+                    angeschnauft, agt, agt_dauer_min=None, adresse=None, lat=None,
+                    lon=None) -> "models.Einsatz":
     funktion, angeschnauft, agt = normalize_einsatz_fields(funktion, eingesetzt, angeschnauft, agt)
     if not eingesetzt:
         einsatzmittel_id = bereitstellung_einsatzmittel_id(db)
@@ -243,8 +320,13 @@ def update_einsatz(db: Session, einsatz: "models.Einsatz", *, nummer, start, end
     einsatz.einsatzmittel_id = einsatzmittel_id
     einsatz.angeschnauft = angeschnauft
     einsatz.agt = agt
+    einsatz.agt_dauer_min = agt_dauer_min if angeschnauft else None
+    einsatz.adresse = adresse or None
+    einsatz.lat = lat
+    einsatz.lon = lon
     db.commit()
     db.refresh(einsatz)
+    pictures.sync_folders(db)  # Nummer/Datum/Stichwort geändert: Bildordner umbenennen
     return einsatz
 
 
@@ -252,6 +334,7 @@ def delete_einsatz(db: Session, einsatz: "models.Einsatz"):
     """Löscht den Einsatz und rückt alle nachfolgenden Nummern eins auf,
     damit keine Lücke bleibt."""
     nummer = einsatz.nummer
+    pictures.delete_folder(einsatz)
     db.delete(einsatz)
     db.flush()
     rows = (
@@ -264,6 +347,7 @@ def delete_einsatz(db: Session, einsatz: "models.Einsatz"):
         row.nummer -= 1
         db.flush()
     db.commit()
+    pictures.sync_folders(db)
 
 
 def distinct_alarmierungen(db: Session):
@@ -285,6 +369,18 @@ def _months_ago(dt: datetime, n: int) -> datetime:
     month = (month - 1) % 12 + 1
     day = min(dt.day, calendar.monthrange(year, month)[1])
     return dt.replace(year=year, month=month, day=day)
+
+
+def range_label(preset: str, from_str: str = None, to_str: str = None) -> str:
+    """Lesbarer Zeitraum für Ausdruck/PDF, z.B. „Letzte 30 Tage“ oder „01.01.2026 bis 31.03.2026“."""
+    if preset == "custom" and from_str:
+        def de(value):
+            try:
+                return datetime.strptime(value, "%Y-%m-%d").strftime("%d.%m.%Y")
+            except (TypeError, ValueError):
+                return None
+        return f"{de(from_str)} bis {de(to_str) or 'heute'}"
+    return dict(RANGE_PRESETS).get(preset, "Alle Daten") if preset != "custom" else "Alle Daten"
 
 
 def resolve_range(preset: str, from_str: str = None, to_str: str = None):
@@ -378,6 +474,285 @@ def get_dashboard_stats(db: Session, start, end) -> dict:
         "pa_einsaetze": dist(agt_rows, lambda r: "Ja" if r.angeschnauft else "Nein"),
         "pa_typen": dist(angeschnauft_rows, lambda r: r.agt.value if r.agt else "—"),
         "monthly": monthly,
+    }
+
+
+MONTH_NAMES = [
+    "Januar", "Februar", "März", "April", "Mai", "Juni",
+    "Juli", "August", "September", "Oktober", "November", "Dezember",
+]
+MONTH_SHORT = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+WEEKDAY_SHORT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+# Dauer-Klassen für das Diagramm „Einsatzdauer“: (Obergrenze in Minuten, Label)
+DURATION_BUCKETS = [
+    (30, "bis 30 min"),
+    (60, "30–60 min"),
+    (120, "1–2 h"),
+    (240, "2–4 h"),
+    (480, "4–8 h"),
+    (None, "über 8 h"),
+]
+
+
+def format_duration(seconds: float) -> str:
+    """Sekunden als „2 h 05 min“ bzw. „45 min“."""
+    minutes = int(round(seconds / 60))
+    h, m = divmod(minutes, 60)
+    return f"{h} h {m:02d} min" if h else f"{m} min"
+
+
+STAT_QUELLEN = {
+    "einsaetze": "Einsätze",
+    "uebungen": "Übungen",
+    "gesamt": "Gesamt",
+}
+
+
+class _StatRow:
+    """Einheitliche Sicht auf Einsätze und Übungen für die Statistik."""
+    __slots__ = ("start", "ende", "art_label", "url", "title")
+
+    def __init__(self, start, ende, art_label, url, title):
+        self.start, self.ende, self.art_label, self.url, self.title = start, ende, art_label, url, title
+
+
+def _in_range(q, model, start, end):
+    if start:
+        q = q.filter(model.start >= start)
+    if end:
+        q = q.filter(model.start < end)
+    return q
+
+
+def stat_rows(db: Session, start, end, quelle="einsaetze"):
+    rows = []
+    if quelle in ("einsaetze", "gesamt"):
+        for r in _in_range(db.query(models.Einsatz), models.Einsatz, start, end).all():
+            rows.append(_StatRow(r.start, r.ende, r.art.value, f"/einsaetze/{r.id}", f"Nr. {r.nummer}"))
+    if quelle in ("uebungen", "gesamt"):
+        for r in _in_range(db.query(models.Uebung), models.Uebung, start, end).all():
+            title = r.thema if len(r.thema) <= 30 else r.thema[:29] + "…"
+            rows.append(_StatRow(r.start, r.ende, r.art_label, f"/uebungen/{r.id}", title))
+    rows.sort(key=lambda r: r.start)
+    return rows
+
+
+def dienst_summary(db: Session, start, end) -> dict:
+    """Einsätze und Übungen nebeneinander (Issue #42): Anzahl, Stunden,
+    Atemschutzminuten und Stunden je Monat."""
+    einsaetze = _in_range(db.query(models.Einsatz), models.Einsatz, start, end).all()
+    uebungen = _in_range(db.query(models.Uebung), models.Uebung, start, end).all()
+
+    def hours(rows):
+        return round(sum((r.ende - r.start).total_seconds() for r in rows) / 3600, 1)
+
+    def agt(rows):
+        return sum(r.agt_dauer_min or 0 for r in rows if r.angeschnauft)
+
+    per_month = {}
+    for kind, rows in (("einsaetze", einsaetze), ("uebungen", uebungen)):
+        for r in rows:
+            key = r.start.astimezone(BERLIN).strftime("%Y-%m")
+            per_month.setdefault(key, {"einsaetze": 0.0, "uebungen": 0.0})
+            per_month[key][kind] += (r.ende - r.start).total_seconds() / 3600
+    months = []
+    if per_month:
+        first, last = min(per_month), max(per_month)
+        y, m = int(first[:4]), int(first[5:])
+        while f"{y:04d}-{m:02d}" <= last:
+            key = f"{y:04d}-{m:02d}"
+            v = per_month.get(key, {"einsaetze": 0.0, "uebungen": 0.0})
+            months.append({"label": f"{MONTH_SHORT[m - 1]} {y % 100:02d}",
+                           "einsaetze": round(v["einsaetze"], 1), "uebungen": round(v["uebungen"], 1)})
+            m += 1
+            if m > 12:
+                y, m = y + 1, 1
+        months = months[-36:]  # höchstens drei Jahre, sonst wird das Diagramm unlesbar
+    return {
+        "einsaetze": len(einsaetze),
+        "uebungen": len(uebungen),
+        "einsatz_stunden": hours(einsaetze),
+        "uebung_stunden": hours(uebungen),
+        "gesamt_stunden": round(hours(einsaetze) + hours(uebungen), 1),
+        "agt_einsatz_min": agt(einsaetze),
+        "agt_uebung_min": agt(uebungen),
+        "per_month": months,
+    }
+
+
+def get_extended_stats(db: Session, start, end, quelle: str = "einsaetze") -> dict:
+    """Erweiterte Auswertungen für die Seite „Statistiken“ (Issue #26), seit
+    Issue #42 wahlweise für Einsätze, Übungen oder beides. Ein Eintrag zählt
+    immer zu dem Tag/der Stunde, an dem er begonnen hat (Ortszeit Europe/Berlin)."""
+    rows = stat_rows(db, start, end, quelle)
+
+    local = [(r, r.start.astimezone(BERLIN)) for r in rows]
+    count = len(rows)
+
+    # --- Wann: Wochentage, Monate, Jahre, Uhrzeit
+    wd = Counter(l.weekday() for _, l in local)
+    by_weekday = [{"label": WEEKDAYS[i][1], "count": wd[i]} for i in range(7)]
+    mo = Counter(l.month for _, l in local)
+    by_month = [{"label": MONTH_NAMES[i], "count": mo[i + 1]} for i in range(12)]
+    yr = Counter(l.year for _, l in local)
+    by_year = [{"label": str(y), "count": yr[y]} for y in range(min(yr), max(yr) + 1)] if yr else []
+    hr = Counter(l.hour for _, l in local)
+    by_hour = [{"label": f"{h:02d}", "count": hr[h]} for h in range(24)]
+
+    def top_of(items):
+        """Eintrag mit den meisten Einsätzen (bei Gleichstand der erste)."""
+        best = max(items, key=lambda i: i["count"], default=None)
+        return best if best and best["count"] else None
+
+    # --- Kalendertage (TT.MM., über alle Jahre zusammengefasst)
+    per_day_of_year = Counter((l.month, l.day) for _, l in local)
+    per_date = Counter(l.date() for _, l in local)
+
+    # Welche Kalendertage liegen überhaupt im gewählten Zeitraum? Ohne Grenzen
+    # zählt der Zeitraum vom ersten Einsatz bis heute.
+    today = datetime.now(BERLIN).date()
+    range_first = start.astimezone(BERLIN).date() if start else (local[0][1].date() if local else None)
+    range_last = (end.astimezone(BERLIN) - timedelta(seconds=1)).date() if end else today
+    covered = set()
+    if range_first and range_first <= range_last:
+        d = range_first
+        while d <= range_last and len(covered) < 366:
+            covered.add((d.month, d.day))
+            d += timedelta(days=1)
+
+    calendar_rows = []
+    zero_days = []
+    max_day_count = max(per_day_of_year.values(), default=0)
+    for m in range(1, 13):
+        days = []
+        for day in range(1, 32):
+            if day > calendar.monthrange(2024, m)[1]:  # 2024: Schaltjahr, damit der 29.02. dabei ist
+                days.append(None)
+                continue
+            c = per_day_of_year[(m, day)]
+            in_range = (m, day) in covered
+            level = 0
+            if c and max_day_count:
+                level = min(4, 1 + (c - 1) * 4 // max_day_count) if max_day_count > 1 else 4
+            days.append({"day": day, "count": c, "in_range": in_range, "level": level})
+            if in_range and not c:
+                zero_days.append((m, day))
+        calendar_rows.append({"month": MONTH_SHORT[m - 1], "days": days})
+
+    zero_by_month = []
+    for m in range(1, 13):
+        ds = [d for (mm, d) in zero_days if mm == m]
+        if ds:
+            zero_by_month.append({"month": MONTH_NAMES[m - 1], "days": ", ".join(f"{d}." for d in ds)})
+
+    top_days_of_year = [
+        {"label": f"{d:02d}.{m:02d}.", "count": c}
+        for (m, d), c in sorted(per_day_of_year.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    ]
+    top_dates = [
+        {"label": d.strftime("%d.%m.%Y"), "weekday": WEEKDAY_SHORT[d.weekday()], "count": c}
+        for d, c in sorted(per_date.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    ]
+
+    # --- Dauer
+    durations = [((r.ende - r.start).total_seconds(), r) for r in rows]
+    secs = sorted(s for s, _ in durations)
+    duration = None
+    if secs:
+        n = len(secs)
+        median = secs[n // 2] if n % 2 else (secs[n // 2 - 1] + secs[n // 2]) / 2
+        longest = max(durations, key=lambda x: x[0])
+        shortest = min(durations, key=lambda x: x[0])
+        duration = {
+            "total": format_duration(sum(secs)),
+            "avg": format_duration(sum(secs) / n),
+            "median": format_duration(median),
+            "longest": format_duration(longest[0]),
+            "longest_einsatz": {"url": longest[1].url, "title": longest[1].title},
+            "shortest": format_duration(shortest[0]),
+            "shortest_einsatz": {"url": shortest[1].url, "title": shortest[1].title},
+        }
+    bucket_counter = Counter()
+    for s in secs:
+        minutes = s / 60
+        for limit, label in DURATION_BUCKETS:
+            if limit is None or minutes <= limit:
+                bucket_counter[label] += 1
+                break
+    by_duration = [{"label": label, "count": bucket_counter[label]} for _, label in DURATION_BUCKETS] if secs else []
+
+    art_secs = {}
+    for s, r in durations:
+        art_secs.setdefault(r.art_label, []).append(s)
+    avg_duration_by_art = sorted(
+        (
+            {"label": a, "count": round(sum(v) / len(v) / 60), "einsaetze": len(v)}
+            for a, v in art_secs.items()
+        ),
+        key=lambda i: -i["count"],
+    )
+
+    # --- Weitere Kennzahlen
+    def pct(part):
+        return round(part / count * 100, 1) if count else 0.0
+
+    night = sum(1 for _, l in local if l.hour >= 22 or l.hour < 6)
+    weekend = sum(1 for _, l in local if l.weekday() >= 5)
+
+    dates = sorted(per_date)
+    longest_streak = 0
+    longest_gap = None
+    if dates:
+        streak = 1
+        longest_streak = 1
+        for prev, cur in zip(dates, dates[1:]):
+            diff = (cur - prev).days
+            if diff == 1:
+                streak += 1
+                longest_streak = max(longest_streak, streak)
+            else:
+                streak = 1
+            days_between = diff - 1
+            if days_between > 0 and (longest_gap is None or days_between > longest_gap["days"]):
+                longest_gap = {
+                    "days": days_between,
+                    "from": prev.strftime("%d.%m.%Y"),
+                    "to": cur.strftime("%d.%m.%Y"),
+                }
+
+    days_in_range = (range_last - range_first).days + 1 if range_first and range_first <= range_last else 0
+    per_month_avg = round(count / (days_in_range / 30.4375), 1) if days_in_range else 0.0
+
+    return {
+        "count": count,
+        "by_weekday": by_weekday,
+        "by_month": by_month,
+        "by_year": by_year,
+        "by_hour": by_hour,
+        "top_weekday": top_of(by_weekday),
+        "top_month": top_of(by_month),
+        "top_year": top_of(by_year),
+        "top_hour": top_of(by_hour),
+        "calendar": calendar_rows,
+        "covered_days": len(covered),
+        "zero_days_count": len(zero_days),
+        "zero_by_month": zero_by_month,
+        "top_days_of_year": top_days_of_year,
+        "top_dates": top_dates,
+        "duration": duration,
+        "by_duration": by_duration,
+        "avg_duration_by_art": avg_duration_by_art,
+        "night_count": night,
+        "night_pct": pct(night),
+        "weekend_count": weekend,
+        "weekend_pct": pct(weekend),
+        "days_with_einsatz": len(per_date),
+        "max_per_day": max(per_date.values(), default=0),
+        "longest_streak": longest_streak,
+        "longest_gap": longest_gap,
+        "per_month_avg": per_month_avg,
+        "days_in_range": days_in_range,
     }
 
 
