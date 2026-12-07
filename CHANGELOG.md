@@ -3,6 +3,10 @@
 Alle relevanten Änderungen an Elite. Neueste Version oben.
 Diese Datei wird auch auf der Seite „Über Elite“ angezeigt; die oberste Version ist die App-Version.
 
+## 1.25 (2026-12-07)
+- Personalakte: „Stammdaten und Foto bearbeiten“, „+ Lehrgang eintragen“, „+ Führerschein eintragen“, „+ Nachweis eintragen“ und „+ Verpflichtung, Beförderung, … eintragen“ sind jetzt gefüllte Buttons im Stil von „+ Neuer Einsatz“ statt Textlinks; aufgeklappt wird der Button grau.
+- Atemschutzpass: „+ Neuer Eintrag in der Personalakte“ hat dieselbe Buttongröße wie „+ Neuer Einsatz“ und „+ Neue Übung“.
+
 ## 1.24 (2026-12-07)
 - README neu gestaltet: Logo, Kurzbeschreibung und Links oben, Abschnitt „Warum Fire Elite?“, Funktionen als Übersichtstabelle
 - Screenshots von Dashboard, Statistiken, Jahresrückblick, Einsätzen, Übungen, Personalakte und Atemschutzpass, hell, dunkel und auf dem Handy, alle mit erfundenen Demodaten
